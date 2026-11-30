@@ -180,5 +180,85 @@ export default [
         stored.participant ? [stored.participant] : []
       );
     }
+  },
+
+  // 6. رادار المجموعات المتطور 2026
+  {
+    name: 'رادار_الجروب',
+    aliases: ['رادار', 'كاشف_الجروب', 'امان_الجروب', 'group_radar'],
+    desc: 'فحص دروع الحماية وإحصائيات المجموعة ونشاط الأعضاء في بطاقة فاخرة',
+    group: true,
+    async run({ sock, jid, isGroup, reply, react }) {
+      if (!isGroup) return reply('❌ هذا الأمر يعمل داخل المجموعات فقط.');
+      await react('🛡️');
+
+      try {
+        const { getMeta } = await import('../../handler.js');
+        const meta = await getMeta(sock, jid);
+        const { group } = await import('../../lib/db.js');
+        const g = group(jid);
+
+        const totalMembers = meta?.participants?.length || 0;
+        const admins = (meta?.participants || []).filter(p => !!p.admin);
+        const botAdmin = !!(meta?.participants || []).find(p => {
+          const bNum = sock.user?.id ? sock.user.id.split('@')[0].split(':')[0] : '';
+          return p.id.includes(bNum) && !!p.admin;
+        });
+
+        const antilink = g?.antilink ? '🟢 مفعل (طرد تلقائي)' : '🔴 معطل';
+        const antibad = g?.antibad ? '🟢 مفعل' : '⚪ غير مفعل';
+        const welcome = g?.welcome ? '🟢 ترحيب نشط' : '⚪ مغلق';
+
+        const text =
+`╭━━━〔 🛡️ *رادار أمان المجموعة 2026* 〕━━━╮
+│
+│ 🏷️ اسم المجموعة: *${meta?.subject || 'بدون اسم'}*
+│ 👥 إجمالي الأعضاء: *${totalMembers}* عضو
+│ 👑 عدد المشرفين: *${admins.length}* مشرف
+│ 🤖 رتبة البوت: *${botAdmin ? '🟢 مشرف كامل الصلاحيات' : '⚠️ عضو عادي (يحتاج ترقية)'}*
+│
+│ 🛡️ *حالة دروع الأمان التلقائية:*
+│ 🔗 مانع الروابط (Anti-Link): ${antilink}
+│ 🚫 فلتر الكلمات البذيئة: ${antibad}
+│ 👋 الترحيب بالأعضاء: ${welcome}
+│ ⚡ درع الحماية ضد التخريب: *🟢 نشط 24/7*
+│
+╰━━━━━━━━━━━━━━━━━━━━━━━━━━━╯
+💡 _منظومة NO & NO Matrix الذكية تضمن حماية مجموعتك بأعلى معايير الاستقرار!_`;
+
+        reply(text);
+      } catch (e) {
+        reply(`❌ تعذر تشغيل الرادار: ${e.message}`);
+      }
+    }
+  },
+
+  // 7. حكمة اليوم والاقتباس الملهم
+  {
+    name: 'حكمة',
+    aliases: ['حكمة_اليوم', 'اقتباس', 'مقولة', 'quote'],
+    desc: 'عرض حكمة بليغة واقتباس ملهم مصمم ببطاقة فاخرة',
+    async run({ reply, react }) {
+      await react('✨');
+      const quotes = [
+        { q: "ليس المهم أن تعيش، بل أن تعيش جيداً وبأثر لا يزول.", a: "أفلاطون" },
+        { q: "العلم في الصغر كالنقش على الحجر، والأدب خير ميراث.", a: "علي بن أبي طالب" },
+        { q: "النجاح ليس عدم ارتكاب الأخطاء، بل عدم تكرار نفس الخطأ مرتين.", a: "جورج برنارد شو" },
+        { q: "كن أنت التغيير الذي تريد أن تراه في العالم.", a: "غاندي" },
+        { q: "الوقت كالسيف إن لم تقطعه قطعك، فاغتنم لحظتك في البناء.", a: "حكمة عربية" },
+        { q: "الصمت في بعض المواقف ليس ضعفاً، بل أرفع درجات الفصاحة.", a: "حكيم" }
+      ];
+      const item = quotes[Math.floor(Math.random() * quotes.length)];
+      const text =
+`╭━━━〔 ✨ *حكمة اليوم الملهمة* 〕━━━╮
+│
+│ 💬 "${item.q}"
+│
+│ 🖋️ *القائل:* ${item.a}
+│ 🌟 *منظومة NO & NO الفاخرة*
+│
+╰━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
+      reply(text);
+    }
   }
 ];

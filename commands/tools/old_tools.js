@@ -83,10 +83,24 @@ export default [
   { name: 'افتار', aliases: ['avatar', 'خلفية', 'صورة_عشوائية'], desc: 'صورة شخصية / افتار عشوائي بجودة عالية HD',
     async run({ send, reply, react }) {
       await react('🖼️');
+      const avatarPool = [
+        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=800&auto=format&fit=crop&q=80'
+      ];
       try {
-        const seed = Math.floor(Math.random() * 100000);
-        const url = `https://picsum.photos/seed/${seed}/800/800`;
-        await send({ image: { url }, caption: `╭━━━〔 🖼️ *افتار عالي الدقة HD* 〕━━━╮\n│\n│ ✨ صورة عشوائية مناسبة للبروفايل.\n│\n╰━━━━━━━━━━━━━━━━━━━━━━╯` });
+        const url = avatarPool[Math.floor(Math.random() * avatarPool.length)];
+        await send({
+          image: { url },
+          caption: `╭━━━〔 🖼️ *افتار فخم عالي الدقة HD* 〕━━━╮\n│\n│ ✨ صورة حصرية مناسبة جداً للبروفايل.\n│ 👑 منتقاة خصيصاً عبر منصة *NO & NO*.\n│\n╰━━━━━━━━━━━━━━━━━━━━━━╯`
+        });
       } catch {
         reply('❌ تعذر جلب الصورة، حاول مجدداً.');
       }

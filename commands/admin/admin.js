@@ -667,10 +667,30 @@ export default [
     admin: true,
     group: true,
     botAdmin: true,
-    async run({ sock, jid, m, text, args, reply, react }) {
+    async run({ sock, jid, m, text, args, quoted, reply, react }) {
+      // 1. إذا كان المشرف يرد على رسالة معينة لحذفها
+      if (quoted?.id) {
+        await react('🗑️');
+        try {
+          await sock.sendMessage(jid, {
+            delete: {
+              remoteJid: jid,
+              fromMe: false,
+              id: quoted.id,
+              participant: quoted.participant || undefined
+            }
+          });
+          // حذف رسالة الأمر نفسها أيضاً
+          try { await sock.sendMessage(jid, { delete: m.key }); } catch {}
+          return;
+        } catch (e) {
+          return reply(`❌ تعذر حذف الرسالة المحددة: ${e.message}`);
+        }
+      }
+
       const count = parseInt(args[0] || text || '10', 10);
       if (isNaN(count) || count <= 0) {
-        return reply('💡 *طريقة الاستخدام:*\nاكتب الأمر ومعه عدد الرسائل المراد مسحها:\nمثال: *.امسح 50* أو *.امسح 100*');
+        return reply('💡 *طريقة الاستخدام:*\n▪️ لمسح عدد رسائل: *.امسح 50* أو *.امسح 100*\n▪️ لحذف رسالة معينة: قم بالرد عليها واكتب *.امسح*');
       }
 
       const limit = Math.min(count, 100);
@@ -683,7 +703,7 @@ export default [
       try { await sock.sendMessage(jid, { delete: m.key }); } catch {}
 
       if (!messagesToDelete.length) {
-        return reply(`ℹ️ تم تفعيل كاشف المسح، ولكن لا توجد رسائل مسجلة في الجلسة الحالية بعد.`);
+        return reply(`ℹ️ تم تفعيل كاشف المسح بنجاح! يتم الآن حفظ الرسائل الواردة لمسحها عند الطلب.`);
       }
 
       let deletedCount = 0;

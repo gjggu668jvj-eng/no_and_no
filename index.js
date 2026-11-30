@@ -98,6 +98,7 @@ import { onParticipants } from './lib/events.js';
 import config from './config.js';
 import { db } from './lib/db.js';
 import { saveMessage, getStoredMessage } from './lib/message_store.js';
+import { rememberLid, resolvePhone, numOf } from './lib/utils.js';
 import { initAutoBackup } from './lib/backup.js';
 import { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, Browsers } from './lib/baileys.js';
 import qrcode from 'qrcode-terminal';
@@ -325,6 +326,49 @@ async function start() {
             console.log('ℹ️ إشعار جلب بيانات القناة:', e.message);
           }
         })();
+
+        // 🔗 مزامنة LIDs الخاصة بالمطورين وربطها بأرقامهم الحقيقية
+        (async () => {
+          try {
+            if (typeof sock.onWhatsApp === 'function') {
+              const devs = [...(config.owners || []), ...(config.coOwners || [])].filter(n => n && n.length <= 13 && !n.includes('@'));
+              if (devs.length) {
+                const results = await sock.onWhatsApp(...devs);
+                (results || []).forEach(r => {
+                  if (r?.jid && r?.lid) {
+                    rememberLid(r.lid, r.jid);
+                    console.log(`🔗 [مزامنة الهوية] LID ${r.lid} مرتبط برقم ${r.jid}`);
+                  }
+                });
+              }
+            }
+          } catch (e) {
+            console.log('ℹ️ إشعار مزامنة أرقام المطورين:', e.message);
+          }
+        })();
+
+        // 👥 مزامنة كافة LIDs لجميع أعضاء ومجموعات البوت تلقائياً
+        (async () => {
+          try {
+            if (typeof sock.groupFetchAllParticipating === 'function') {
+              const groups = await sock.groupFetchAllParticipating();
+              for (const g of Object.values(groups)) {
+                if (g?.participants) {
+                  for (const p of g.participants) {
+                    const lidVal = (p.lid && p.lid.includes('@lid') ? p.lid : null) || (p.id && p.id.includes('@lid') ? p.id : null);
+                    const pnVal = (p.phoneNumber && !p.phoneNumber.includes('@lid') ? p.phoneNumber : null) ||
+                                  (p.jid && !p.jid.includes('@lid') ? p.jid : null) ||
+                                  (p.id && !p.id.includes('@lid') ? p.id : null);
+                    if (lidVal && pnVal) {
+                      rememberLid(lidVal, pnVal);
+                    }
+                  }
+                }
+              }
+              console.log('✅ تم فحص ومزامنة هواتف أعضاء المجموعات بالكامل.');
+            }
+          } catch (e) {}
+        })();
       }
 
       if (connection === 'close') {
@@ -427,6 +471,26 @@ async function start() {
 
     sock.ev.on('group-participants.update', ({ id, participants, action, author }) => {
       onParticipants(sock, id, participants, action, author).catch(e => console.error('Error in participant update:', e));
+    });
+
+    // 📇 مزامنة جهات الاتصال وربط LIDs تلقائياً فور وصولها
+    sock.ev.on('contacts.upsert', (contacts) => {
+      try {
+        for (const c of contacts) {
+          if (c?.lid && c?.id && c.id.endsWith('@s.whatsapp.net')) {
+            rememberLid(c.lid, c.id);
+          }
+        }
+      } catch {}
+    });
+    sock.ev.on('contacts.update', (updates) => {
+      try {
+        for (const c of updates) {
+          if (c?.lid && c?.id && c.id.endsWith('@s.whatsapp.net')) {
+            rememberLid(c.lid, c.id);
+          }
+        }
+      } catch {}
     });
 
     // 📞 حارس المكالمات التلقائي والرد الصوتي المباشر (AI Live Call Responder)

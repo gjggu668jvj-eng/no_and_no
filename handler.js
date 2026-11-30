@@ -107,10 +107,6 @@ export async function handle(sock, m) {
   if (config.botNumber) {
     rememberLid(sock.user?.lid, config.botNumber);
   }
-  (config.owners || []).forEach(o => {
-    if (sock.user?.lid && o) rememberLid(sock.user.lid, o);
-  });
-
   // تسجيل أي معرف هاتف مرفق في ترويسة الرسالة (Modern WhatsApp LID resolution)
   if (m.key.participant && m.key.participantPn) rememberLid(m.key.participant, m.key.participantPn);
   if (m.key.participantLid && m.key.participantPn) rememberLid(m.key.participantLid, m.key.participantPn);
@@ -136,7 +132,7 @@ export async function handle(sock, m) {
 
   // إذا كان المرسل معرف LID وله رقم هاتف حقيقي مسجل
   const resolvedSenderPhone = resolvePhone(sender);
-  if (resolvedSenderPhone && resolvedSenderPhone !== numOf(sender)) {
+  if (resolvedSenderPhone && resolvedSenderPhone !== numOf(sender) && resolvedSenderPhone.length <= 13) {
     sender = resolvedSenderPhone + '@s.whatsapp.net';
   }
 
@@ -150,8 +146,9 @@ export async function handle(sock, m) {
   let meta = null, isAdmin = false, isBotAdmin = false;
   const partOf = j => {
     if (!meta?.participants) return null;
-    const targetNums = [numOf(j), resolvePhone(j)].filter(Boolean);
+    const targetNums = [numOf(j), resolvePhone(j), j].filter(Boolean);
     return meta.participants.find(p => {
+      if (p.id === j || p.jid === j || p.lid === j) return true;
       const pNums = ids(p).flatMap(id => [numOf(id), resolvePhone(id)]).filter(Boolean);
       return pNums.some(n => targetNums.includes(n));
     }) || null;
@@ -160,25 +157,36 @@ export async function handle(sock, m) {
   const canon = j => {
     const p = partOf(j);
     if (p) {
-      const real = p.phoneNumber || (p.jid && p.jid.endsWith('@s.whatsapp.net') ? p.jid : null) || resolvePhone(p.id);
-      if (real) return real.includes('@') ? real : real + '@s.whatsapp.net';
+      const real = (p.phoneNumber && !p.phoneNumber.includes('@lid') ? p.phoneNumber : null) ||
+                   (p.jid && !p.jid.includes('@lid') ? p.jid : null) ||
+                   (p.id && !p.id.includes('@lid') ? p.id : null) ||
+                   resolvePhone(p.id);
+      if (real && real.length <= 13) return real.includes('@') ? real : real + '@s.whatsapp.net';
       if (p.id.endsWith('@s.whatsapp.net')) return p.id;
     }
     const r = resolvePhone(j);
-    return (r && r !== numOf(j)) ? r + '@s.whatsapp.net' : j;
+    return (r && r !== numOf(j) && r.length <= 13) ? r + '@s.whatsapp.net' : j;
   };
 
   if (isGroup) {
     try {
       meta = await getMeta(sock, jid);
       meta?.participants?.forEach(p => {
-        if (p.lid && p.jid) rememberLid(p.lid, p.jid);
-        if (p.lid && p.phoneNumber) rememberLid(p.lid, p.phoneNumber);
-        if (p.id && p.jid) rememberLid(p.id, p.jid);
-        if (p.id && p.phoneNumber) rememberLid(p.id, p.phoneNumber);
+        const lidVal = (p.lid && p.lid.includes('@lid') ? p.lid : null) || (p.id && p.id.includes('@lid') ? p.id : null);
+        const pnVal = (p.phoneNumber && !p.phoneNumber.includes('@lid') ? p.phoneNumber : null) ||
+                      (p.jid && !p.jid.includes('@lid') ? p.jid : null) ||
+                      (p.id && !p.id.includes('@lid') ? p.id : null);
+        if (lidVal && pnVal) {
+          rememberLid(lidVal, pnVal);
+        }
       });
     } catch (e) {
       meta = { participants: [] };
+    }
+    const resolvedPn = resolvePhone(sender);
+    if (resolvedPn && resolvedPn !== numOf(sender) && resolvedPn.length <= 13) {
+      sender = resolvedPn + '@s.whatsapp.net';
+      sn.push(resolvedPn);
     }
     const sp = partOf(sender) || meta?.participants?.find(p => {
       const pNums = ids(p).flatMap(id => [numOf(id), resolvePhone(id)]).filter(Boolean);
@@ -204,6 +212,7 @@ export async function handle(sock, m) {
       return config.owners.includes(n) || config.owners.includes(rn) || botNumbers.includes(n) || botNumbers.includes(rn);
     })
   );
+  if (isOwner) isAdmin = true;
   const isCoOwner = Boolean(
     isOwner ||
     sn.some(n => {

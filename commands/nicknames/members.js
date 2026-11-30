@@ -1,6 +1,6 @@
 import { db, user, save } from '../../lib/db.js';
 import { proposals } from '../../lib/state.js';
-import { numOf, money, bar, getRank, resolvePhone } from '../../lib/utils.js';
+import { numOf, money, bar, getRank, resolvePhone, rememberLid } from '../../lib/utils.js';
 
 const need = lv => Math.pow(lv, 2) * 50; // XP اللازم للوصول للمستوى التالي
 
@@ -48,8 +48,9 @@ export default [
         const who = target || sender;
         const resolved = resolvePhone(who);
         const jidsToTry = [
-          (resolved && resolved !== numOf(who)) ? (resolved + '@s.whatsapp.net') : null,
+          (resolved && resolved.length <= 13) ? (resolved + '@s.whatsapp.net') : null,
           who.includes('@') ? who : who + '@s.whatsapp.net',
+          who.replace(/@lid$/, '@s.whatsapp.net'),
           who
         ].filter(Boolean);
 
@@ -59,11 +60,16 @@ export default [
             url = await sock.profilePictureUrl(j, 'image');
             if (url) break;
           } catch {}
+          try {
+            url = await sock.profilePictureUrl(j, 'preview');
+            if (url) break;
+          } catch {}
         }
         if (!url) throw new Error('not found');
-        await send({ image: { url }, caption: `🖼️ الصورة الشخصية لـ @${numOf(who)}`, mentions: [who] });
+        const phoneLabel = resolved && resolved.length <= 13 ? resolved : numOf(who);
+        await send({ image: { url }, caption: `🖼️ الصورة الشخصية لـ @${phoneLabel}`, mentions: [who] });
       } catch {
-        reply('❌ تعذر جلب الصورة، إما بسبب إعدادات الخصوصية أو عدم وجود صورة حساب.');
+        reply('❌ تعذر جلب الصورة، إما بسبب إعدادات الخصوصية في واتساب أو عدم وجود صورة للملف الشخصي.');
       }
     } },
 
@@ -173,9 +179,54 @@ export default [
     } },
 
   { name: 'رقمي', aliases: ['mynumber', 'فحص_رقمي', 'رقم'], desc: 'عرض رقم هاتفك بالصيغة الدولية',
-    async run({ sender, reply }) {
-      const num = resolvePhone(sender) || numOf(sender);
-      reply(`📱 رقم هاتفك المسجل: *+${num}*`);
+    async run({ sock, jid, sender, m, isGroup, reply }) {
+      let num = resolvePhone(sender);
+      if (!num || num.length > 13) {
+        if (m?.key?.participantPn) num = numOf(m.key.participantPn);
+        else if (m?.key?.senderPn) num = numOf(m.key.senderPn);
+      }
+      if ((!num || num.length > 13) && isGroup) {
+        try {
+          const { getMeta } = await import('../../handler.js');
+          const meta = await getMeta(sock, jid);
+          const part = meta?.participants?.find(p =>
+            p.lid === sender || p.id === sender ||
+            (p.lid && numOf(p.lid) === numOf(sender)) ||
+            (p.id && numOf(p.id) === numOf(sender))
+          );
+          if (part) {
+            const real = (part.phoneNumber && !part.phoneNumber.includes('@lid') ? part.phoneNumber : null) ||
+                         (part.jid && !part.jid.includes('@lid') ? part.jid : null) ||
+                         (part.id && !part.id.includes('@lid') ? part.id : null);
+            if (real) {
+              num = numOf(real);
+              rememberLid(sender, num);
+            }
+          }
+        } catch {}
+      }
+      if (num && num.length <= 13) {
+        reply(`📱 رقم هاتفك المسجل: *+${num}*`);
+      } else {
+        reply(`📱 رقم هاتفك المسجل: *+${num || numOf(sender)}*\n\n💡 _ملاحظة: إذا ظهر رقم مشفر (LID)، يمكنك تثبيت رقمك الدولي فوراً بالأمر:_\n*.ربط_رقمي <رقمك_مع_رمز_الدولة>* (مثال: *.ربط_رقمي 201225622948*)`);
+      }
+    } },
+
+  { name: 'ربط_رقمي', aliases: ['تسجيل_رقمي', 'تثبيت_رقمي', 'link_number'], desc: 'ربط وتثبيت رقم هاتفك الدولي بمعرف حسابك',
+    async run({ text, sender, reply, react }) {
+      const clean = (text || '').replace(/\D/g, '');
+      if (!clean || clean.length < 9 || clean.length > 15) {
+        return reply('💡 *طريقة الاستخدام:*\nاكتب رقم هاتفك كاملاً مع كود الدولة بعد الأمر بدون مسافات أو علامة +.\n\n📌 *مثال:*\n*.ربط_رقمي 201225622948*');
+      }
+      await react('⚡');
+      rememberLid(sender, clean);
+      // مزامنة ملف المستخدم في قاعدة البيانات
+      const oldKey = numOf(sender);
+      if (db.users[oldKey] && !db.users[clean]) {
+        db.users[clean] = db.users[oldKey];
+      }
+      save();
+      reply(`✅ *تم بنجاح ربط وتثبيت رقم هاتفك الدولي:*\n📱 *+${clean}*\n\nسيتعرف البوت عليك دائماً بهذا الرقم في كافة الأوامر والمجموعات والملف الشخصي.`);
     } },
 
   { name: 'توب_المستويات', aliases: ['toplv', 'topxp', 'المستويات'], desc: 'عرض أعلى 10 أعضاء في المستوى والخبرة',
