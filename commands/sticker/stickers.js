@@ -72,15 +72,6 @@ export default [
       await send({ sticker: addExif(webp, pack, author) });
     } },
 
-  { name: 'لصورة', aliases: ['toimg'], desc: 'تحويل ملصق إلى صورة عادية (ارد على ملصق)',
-    async run({ getMedia, send, reply, react }) {
-      const media = await getMedia(['stickerMessage']);
-      if (!media) return reply('↩️ قم بالرد على ملصق لتحويله إلى صورة عادية.');
-      await react('🖼️');
-      const imgBuf = await sharp(media.buffer).png().toBuffer();
-      await send({ image: imgBuf, caption: '✅ تم استخراج الصورة بجودة عالية.' });
-    } },
-
   { name: 'ملصق_نص', aliases: ['ttp', 'attp'], desc: 'تحويل نص مكتوب لملصق احترافي',
     async run({ text, send, reply, react }) {
       if (!text) return reply('اكتب النص بعد الأمر.\nمثال: */ملصق_نص صباح الخير يا غالي*');

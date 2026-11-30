@@ -48,15 +48,6 @@ export default [
       reply('✅ تم حفظ وتحديث قوانين المجموعة بنجاح.');
     } },
 
-  { name: 'ترحيب', aliases: ['welcome'], desc: 'تشغيل أو إيقاف رسالة الترحيب بالأعضاء الجدد', admin: true,
-    async run({ g, args, reply }) {
-      const v = parseToggle(args[0]);
-      if (v === null) return reply(usage('ترحيب'));
-      g.welcome = v;
-      save();
-      reply(`👋 رسالة الترحيب بالجدد: *${onoff(v)}*`);
-    } },
-
   { name: 'ضبط_ترحيب', aliases: ['setwelcome'], desc: 'تخصيص نص الترحيب ({user} {group} {count})', admin: true,
     async run({ g, text, reply }) {
       if (!text) return reply('💡 اكتب نص الترحيب. يمكنك استخدام المتغيرات التالية:\n▫️ {user} : اسم العضو مع المنشن\n▫️ {group} : اسم المجموعة\n▫️ {count} : رقم العضو\nمثال: */ضبط_ترحيب أهلاً بك يا {user} في {group}!*');

@@ -112,28 +112,6 @@ export default [
     },
   },
 
-  // 4. انضمام البوت لمجموعة عبر الرابط
-  {
-    name: 'انضمام',
-    aliases: ['join', 'ادخل', 'انضم'],
-    desc: 'دخول البوت إلى أي مجموعة عبر رابط الدعوة تلقائياً',
-    owner: true,
-    async run({ sock, args, reply, react }) {
-      const link = args[0] || '';
-      const match = link.match(/chat\.whatsapp\.com\/([0-9A-Za-z]{20,24})/);
-      if (!match) return reply('⚠️ يرجى وضع رابط دعوة صحيح للمجموعة.\nمثال: .انضمام https://chat.whatsapp.com/XXXXX');
-
-      await react('🚪');
-      try {
-        const code = match[1];
-        const res = await sock.groupAcceptInvite(code);
-        reply(`✅ تم انضمام البوت للمجموعة بنجاح!\nمعرف المجموعة: \`${res}\``);
-      } catch (err) {
-        reply('❌ تعذر الانضمام للمجموعة: ' + (err.message || 'قد يكون الرابط منتهي الصلاحية أو تم طرد البوت مسبقاً.'));
-      }
-    },
-  },
-
   // 5. مغادرة مجموعة محددة
   {
     name: 'مغادرة',

@@ -219,23 +219,6 @@ export default [
   },
 
   {
-    name: 'ارفعني',
-    aliases: ['makeadmin'],
-    desc: 'رفع مالك البوت مشرفاً تلقائياً في المجموعة',
-    usage: ['.ارفعني'],
-    owner: true,
-    group: true,
-    async run({ sock, jid, m, reply }) {
-      try {
-        await sock.groupParticipantsUpdate(jid, [m.sender], 'promote');
-        return reply('👑 تم رفعك مشرفاً بنجاح يا مطوري العزيز!');
-      } catch (e) {
-        return reply('❌ تأكد أن البوت مشرف ليرفعك.');
-      }
-    }
-  },
-
-  {
     name: 'كشف_بوتات',
     aliases: ['detectbots'],
     desc: 'فحص وكشف البوتات الأخرى الموجودة في المجموعة',
@@ -727,6 +710,30 @@ export default [
           sock.sendMessage(jid, { delete: alertMsg.key }).catch(() => {});
         }
       }, 4000);
+    }
+  },
+
+  {
+    name: 'اضافة',
+    aliases: ['add', 'ضم'],
+    desc: 'إضافة رقم هاتف أو عضو للجروب مباشرة',
+    group: true,
+    admin: true,
+    botAdmin: true,
+    async run({ sock, jid, target, reply, react }) {
+      if (!target) return reply('💡 اكتب الرقم بالصيغة الدولية بعد الأمر:\n*.اضافة 201012345678*');
+      await react('➕');
+      try {
+        const cleanNum = target.replace(/\D/g, '');
+        const res = await sock.groupParticipantsUpdate(jid, [cleanNum + '@s.whatsapp.net'], 'add');
+        const st = res?.[0]?.status;
+        if (st === '200') reply(`✅ تمت إضافة العضو +${cleanNum} بنجاح إلى المجموعة.`);
+        else if (st === '403') reply('⚠️ خصوصية هذا الرقم تمنع إضافته مباشرة، يرجى إرسال رابط المجموعة له.');
+        else if (st === '409') reply('ℹ️ هذا العضو موجود في المجموعة بالفعل.');
+        else reply(`❌ تعذر إضافة الرقم (رمز الاستجابة: ${st || 'غير معروف'}).`);
+      } catch (e) {
+        reply(`❌ حدث خطأ أثناء الإضافة: ${e.message}`);
+      }
     }
   },
 ];

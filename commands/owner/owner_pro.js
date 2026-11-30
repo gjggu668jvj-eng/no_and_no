@@ -25,19 +25,6 @@ export default [
   },
 
   {
-    name: 'اعادة_تشغيل',
-    aliases: ['restart', 'ريستارت'],
-    desc: 'إعادة تشغيل البوت والسيرفر بضغطة زر من واتساب',
-    owner: true,
-    async run({ reply, react }) {
-      await react('🔄');
-      await reply('🔄 جاري إعادة تشغيل سيرفر البوت الآن، سيعود للعمل خلال 15 ثانية...');
-      saveNow();
-      setTimeout(() => process.exit(0), 1000);
-    },
-  },
-
-  {
     name: 'شوف_رسايل_الناس',
     aliases: ['logs_recent', 'اخر_الرسايل'],
     desc: 'عرض آخر التفاعلات والرسائل الواردة للبوت',
@@ -538,27 +525,6 @@ export default [
   },
 
   {
-    name: 'المساعدين',
-    aliases: ['assistants', 'قائمة_المساعدين', 'مطورين_مساعدين'],
-    desc: 'عرض قائمة كافة المطورين المساعدين المعينين وصلاحيات كل منهم',
-    owner: true,
-    async run({ reply, react }) {
-      await react('📋');
-      const list = Object.entries(db.settings.assistants || {});
-      if (!list.length) return reply('ℹ️ لا يوجد أي مطورين مساعدين مسجلين حالياً.\n💡 لرفع مساعد استخدم أمر: *.رفع_مساعد @user [صلاحيات]*');
-
-      let msg = `╭───〔 🎖️ *فريق المطورين المساعدين* 〕───╮\n│\n`;
-      list.forEach(([jid, data], i) => {
-        const num = jid.split('@')[0];
-        const perms = (data.perms || []).join('، ');
-        msg += `│ [0${i + 1}] 👤 @${num}\n│     🔑 الصلاحيات: *${perms}*\n│\n`;
-      });
-      msg += `╰────────────────────────────╯`;
-      reply(msg, list.map(([jid]) => jid));
-    },
-  },
-
-  {
     name: 'تقرير_النظام',
     aliases: ['sys_report', 'حالة_السيرفر', 'معلومات_السيرفر'],
     desc: 'تقرير شامل ومفصل عن حالة السيرفر، الرام، المعالج، والأوامر',
@@ -628,25 +594,6 @@ export default [
 
       const mem = (process.memoryUsage().rss / 1024 / 1024).toFixed(1);
       reply(`╭───〔 🧹 *تنظيف الذاكرة المؤقتة* 〕───╮\n│\n│ ✅ تم تنظيف الملفات المؤقتة (${cleaned} ملف)!\n│ ⚡ استهلاك الرام الحالي: *${mem} MB*\n│ 🚀 البوت يعمل الآن بأعلى استقرار وسرعة.\n│\n╰────────────────────────────╯`);
-    },
-  },
-
-  {
-    name: 'حظر_عام',
-    aliases: ['gban', 'حظر_شامل', 'طرد_عام'],
-    desc: 'حظر مستخدم حظراً عاماً من التفاعل مع البوت في كافة الجروبات والخاص',
-    owner: true,
-    async run({ target, args, reply, react }) {
-      if (!target) return reply('💡 يرجى عمل منشن للمستخدم أو كتابة رقمه لحظره عاماً.');
-      db.settings.banned ??= [];
-      if (db.settings.banned.includes(target)) {
-        return reply('ℹ️ هذا المستخدم محظور عاماً بالفعل.');
-      }
-      db.settings.banned.push(target);
-      save();
-      await react('🚫');
-      const reason = args.slice(1).join(' ') || 'مخالفة القوانين';
-      reply(`╭───〔 🚫 *حظر عام شامل* 〕───╮\n│\n│ 👤 *المحظور:* @${target.split('@')[0]}\n│ 📝 *السبب:* ${reason}\n│ 🔒 تم منعه من استخدام أي أمر في البوت نهائياً.\n│\n╰────────────────────────────╯`, [target]);
     },
   },
 

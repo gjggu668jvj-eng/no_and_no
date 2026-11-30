@@ -58,7 +58,7 @@ export default [
       reply(`❓ *${q}*\n\nاكتب: /جاوب <إجابتك>\n⏳ معاك دقيقتين`);
     } },
 
-  { name: 'فكك', aliases: ['scramble'], desc: 'رتّب الحروف المتلخبطة',
+  { name: 'رتب_الحروف', aliases: ['رتب', 'ترتيب'], desc: 'رتّب الحروف المتلخبطة لتكوين كلمة مفيدة',
     async run({ jid, reply }) {
       const w = rand(WORDS);
       start(jid, { type: 'word', answers: [w] });

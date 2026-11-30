@@ -234,46 +234,17 @@ export default [
     },
   },
 
-  // 4. اسأل (سؤال فوري بدون حفظ ذاكرة)
+  // 4. سؤال سريع
   {
-    name: 'اسأل', aliases: ['ask', 'سؤال'],
+    name: 'سؤال_سريع', aliases: ['سؤال_فوري', 'استفسار_سريع'],
     desc: 'اسأل الذكاء الاصطناعي أي سؤال سريع ومباشر',
     async run({ text, quotedText, reply, react }) {
       const q = text || quotedText;
-      if (!q) return need(reply, '/اسأل ما هي نظرية النسبية باختصار؟');
+      if (!q) return need(reply, '/سؤال_سريع ما هي نظرية النسبية باختصار؟');
       await react('🤖');
       const answer = await ask(SYS_DEFAULT, q);
       reply(`╭───〔 🤖 *الذكاء الاصطناعي* 〕───╮\n\n${answer}\n\n╰────────────────────────────╯`);
       await react('✅');
-    },
-  },
-
-  // 5. تخيل الأساسي (توليد الصور بدقة خارقة مع ترجمة وتحسين برومبت احترافي)
-  {
-    name: 'تخيل',
-    aliases: ['imagine', 'dalle', 'رسم', 'صورة_ai'],
-    desc: 'توليد ورسم صور بالذكاء الاصطناعي مطابقة تماماً لوصفك بجودة Flux Ultra-HD',
-    async run({ text, quotedText, reply, react, sock, jid, m }) {
-      const q = text || quotedText;
-      if (!q) return reply('💡 اكتب وصف الصورة التي تريد توليدها بالذكاء الاصطناعي.\nمثال: */تخيل محارب سايبر بانك في شوارع طوكيو الممطرة*');
-      await react('🎨');
-      await reply('⏳ جاري ترجمة وتحسين الوصف ورسم الصورة بدقة فائقة، انتظر ثوانٍ معدودة...');
-
-      try {
-        const { buffer, prompt, engine } = await generateImageUniversal(q, 'cinematic photorealistic 8k octane render');
-        await sock.sendMessage(jid, {
-          image: buffer,
-          caption: `╭───〔 🎨 *رسم الذكاء الاصطناعي - NO & NO* 〕───╮\n│\n` +
-            `│ 📝 *طلبك:* ${q}\n` +
-            `│ ⚡ *البرومبت المحسن:* ${prompt.slice(0, 95)}...\n` +
-            `│ 🔮 *المحرك:* ${engine}\n` +
-            `│ 👑 *المطور:* no and no\n│\n` +
-            `╰────────────────────────────╯`,
-        }, { quoted: m });
-        await react('✨');
-      } catch (e) {
-        reply(`❌ تعذر توليد الصورة: ${e.message}`);
-      }
     },
   },
 
@@ -431,22 +402,6 @@ export default [
       const ans = await ask(sys, q);
       reply(`╭───〔 📚 *المعلم الذكي* 〕───╮\n\n${ans}\n\n╰────────────────────────────╯`);
       await react('🎓');
-    },
-  },
-
-  // 13. تلخيص النصوص والمقالات
-  {
-    name: 'لخص',
-    aliases: ['summarize', 'ملخص', 'تلخيص'],
-    desc: 'تلخيص أي مقال أو نص طويل في نقاط رئيسية مركزة ومفيدة',
-    async run({ text, quotedText, reply, react }) {
-      const q = text || quotedText;
-      if (!q) return need(reply, '/لخص (ضع النص أو المقال الطويل هنا)');
-      await react('📝');
-      const sys = `أنت خبير تلخيص نصوص ومقالات. لخص النص التالي في نقاط واضحة وأساسية مع الحفاظ على أهم المعلومات دون تفريط.`;
-      const ans = await ask(sys, q);
-      reply(`╭───〔 📝 *ملخص النص* 〕───╮\n\n${ans}\n\n╰────────────────────────────╯`);
-      await react('✅');
     },
   },
 

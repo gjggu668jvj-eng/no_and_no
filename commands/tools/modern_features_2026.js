@@ -121,40 +121,7 @@ export default [
     }
   },
 
-  // 4. تحويل الكلام والنصوص إلى فويس صوتي نقي واقعي (Smart TTS)
-  {
-    name: 'انطق',
-    aliases: ['نطق', 'فويس', 'صوت', 'tts', 'say'],
-    desc: 'تحويل أي نص تكتبه إلى مقطع صوتي وفويس نوت طبيعي',
-    usage: ['.انطق أهلاً بكم في منظومة NO & NO'],
-    async run({ sock, jid, m, text, quotedText, reply, react }) {
-      const q = (text || quotedText || '').trim();
-      if (!q) return reply('💡 *طريقة الاستخدام:*\nاكتب الكلام المراد تحويله لصوت بعد الأمر:\n*.انطق مساء الخير يا رجالة*');
-
-      await react('🎙️');
-
-      try {
-        const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(q.slice(0, 300))}&tl=ar&client=tw-ob`;
-        const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-
-        if (!res.ok) throw new Error('فشل جلب الصوت');
-
-        const audioBuf = Buffer.from(await res.arrayBuffer());
-
-        await sock.sendMessage(jid, {
-          audio: audioBuf,
-          mimetype: 'audio/mp4',
-          ptt: true
-        }, { quoted: m });
-
-        await react('✨');
-      } catch (e) {
-        return reply('❌ تعذر توليد الصوت: ' + e.message);
-      }
-    }
-  },
-
-  // 5. كاشف الرسائل المحذوفة في الشات
+  // 4. كاشف الرسائل المحذوفة في الشات
   {
     name: 'كاشف_الحذف',
     aliases: ['المحذوف', 'مسترجع_المحذوف', 'antidelete_check'],
@@ -233,10 +200,10 @@ export default [
     }
   },
 
-  // 7. حكمة اليوم والاقتباس الملهم
+  // 6. اقتباس 2030 الملهم
   {
-    name: 'حكمة',
-    aliases: ['حكمة_اليوم', 'اقتباس', 'مقولة', 'quote'],
+    name: 'اقتباس_2030',
+    aliases: ['الهام', 'مقولة_2030'],
     desc: 'عرض حكمة بليغة واقتباس ملهم مصمم ببطاقة فاخرة',
     async run({ reply, react }) {
       await react('✨');
