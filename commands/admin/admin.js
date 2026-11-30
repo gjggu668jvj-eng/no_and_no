@@ -14,8 +14,7 @@ export default [
     usage: ['.طرد @العضو أو بالرد على رسالته'],
     admin: true,
     group: true,
-    async run({ sock, jid, m, args, reply }) {
-      const target = m.quoted ? m.quoted.sender : (args[0] ? args[0].replace(/\D/g, '') + '@s.whatsapp.net' : null);
+    async run({ sock, jid, target, reply }) {
       if (!target) return reply('⚠️ منشن الشخص أو رد على رسالته لطرده من المجموعة!');
       try {
         await sock.groupParticipantsUpdate(jid, [target], 'remove');
@@ -67,8 +66,7 @@ export default [
     usage: ['.انذار @العضو'],
     admin: true,
     group: true,
-    async run({ sock, jid, m, args, reply }) {
-      const target = m.quoted ? m.quoted.sender : (args[0] ? args[0].replace(/\D/g, '') + '@s.whatsapp.net' : null);
+    async run({ sock, jid, target, reply }) {
       if (!target) return reply('⚠️ منشن العضو أو رد على رسالته لتحذيره!');
 
       db.groups[jid] ??= {};
@@ -94,13 +92,12 @@ export default [
   {
     name: 'رفع',
     aliases: ['ترقية', 'promote'],
-    desc: 'ترقية عضو ليصبح مشرفاً في المجموعة',
-    usage: ['.رفع @العضو'],
+    desc: 'ترقية عضو ليصبح مشرفاً في المجموعة (بالمنشن أو الرد)',
+    usage: ['.رفع @العضو أو بالرد على رسالته'],
     admin: true,
     group: true,
-    async run({ sock, jid, m, args, reply }) {
-      const target = m.quoted ? m.quoted.sender : (args[0] ? args[0].replace(/\D/g, '') + '@s.whatsapp.net' : null);
-      if (!target) return reply('⚠️ منشن العضو لترقيته مشرفاً!');
+    async run({ sock, jid, target, reply }) {
+      if (!target) return reply('⚠️ منشن العضو أو رد على رسالته لترقيته مشرفاً!');
       try {
         await sock.groupParticipantsUpdate(jid, [target], 'promote');
         return reply(`👑 *تمت ترقية @${numOf(target)} ليصبح مشرفاً في المجموعة بنجاح!* 🎉`, [target]);
@@ -113,13 +110,12 @@ export default [
   {
     name: 'تنزيل',
     aliases: ['demote'],
-    desc: 'تنزيل مشرف ليصبح عضواً عادياً',
-    usage: ['.تنزيل @المشرف'],
+    desc: 'تنزيل مشرف ليصبح عضواً عادياً (بالمنشن أو الرد)',
+    usage: ['.تنزيل @المشرف أو بالرد على رسالته'],
     admin: true,
     group: true,
-    async run({ sock, jid, m, args, reply }) {
-      const target = m.quoted ? m.quoted.sender : (args[0] ? args[0].replace(/\D/g, '') + '@s.whatsapp.net' : null);
-      if (!target) return reply('⚠️ منشن المشرف لتنزيله!');
+    async run({ sock, jid, target, reply }) {
+      if (!target) return reply('⚠️ منشن المشرف أو رد على رسالته لتنزيله!');
       try {
         await sock.groupParticipantsUpdate(jid, [target], 'demote');
         return reply(`📉 *تم تنزيل @${numOf(target)} لعضو عادي بنجاح.* 👤`, [target]);

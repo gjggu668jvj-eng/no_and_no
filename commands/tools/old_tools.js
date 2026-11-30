@@ -80,7 +80,7 @@ export default [
       reply(`🧮 ${text} = *${Math.round(r * 1e8) / 1e8}*`);
     } },
 
-  { name: 'افتار', aliases: ['avatar', 'خلفية', 'صورة_عشوائية'], desc: 'صورة شخصية / افتار عشوائي بجودة عالية HD',
+  { name: 'خلفية_فخمة', aliases: ['خلفية', 'صورة_عشوائية'], desc: 'صورة وخلفية فخمة عشوائية بجودة عالية HD',
     async run({ send, reply, react }) {
       await react('🖼️');
       const avatarPool = [

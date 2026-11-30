@@ -79,32 +79,5 @@ export default [
       const footer = `\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
       return reply(header + solution + footer);
     }
-  },
-
-  {
-    name: 'تلخيص',
-    aliases: ['لخص', 'ملخص', 'summarize'],
-    desc: 'تلخيص نص طويل أو مقال في 3 نقاط جوهرية وأهم الأفكار',
-    async run({ sock, jid, m, quotedText, restText, reply }) {
-      const text = restText || quotedText || '';
-      if (!text || text.length < 20) {
-        return reply('📄 يرجى كتابة النص أو الرد على رسالة طويلة تريد تلخيصها.\nمثال: رد على مقال طويل واكتب *.تلخيص*');
-      }
-
-      await sock.sendMessage(jid, { react: { text: '📑', key: m.key } }).catch(() => {});
-
-      const prompt = `قم بتلخيص النص التالي تلخيصاً ذكياً في 3 نقاط رئيسية مركزة، متبوعة بأهم الدروس المستفادة باختصار:\n\n${text.slice(0, 3000)}`;
-
-      try {
-        const enc = encodeURIComponent(prompt);
-        const res = await fetch(`https://text.pollinations.ai/${enc}`);
-        if (res.ok) {
-          const summary = await res.text();
-          return reply(`╭━━━〔 📑 *الملخص التنفيذي الذكي* 〕━━━╮\n│\n${summary}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
-        }
-      } catch (e) {
-        reply(`❌ فشل التلخيص: ${e.message}`);
-      }
-    }
   }
 ];

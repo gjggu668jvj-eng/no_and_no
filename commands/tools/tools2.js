@@ -2,30 +2,6 @@ import { numOf, isUrl, getBuffer, getJson, money, safeSendAudio } from '../../li
 
 export default [
   {
-    name: 'فحص_رقم2',
-    aliases: ['checknum', 'checknumber', 'فحص', 'رقم_واتس'],
-    desc: 'فحص ما إذا كان الرقم مسجلاً على واتساب واستخراج بياناته',
-    async run({ sock, text, target, reply, react }) {
-      const raw = (text || (target ? numOf(target) : '')).replace(/\D/g, '');
-      if (!raw || raw.length < 7) {
-        return reply('💡 اكتب رقم الهاتف بالصيغة الدولية بعد الأمر.\nمثال: */فحص_رقم 201012345678*');
-      }
-      await react('🔍');
-      try {
-        const res = await sock.onWhatsApp(raw);
-        const data = res?.[0];
-        if (data && data.exists) {
-          reply(`╭━━━〔 📱 *نتيجة فحص الرقم* 〕━━━╮\n│\n│ ▫️ الرقم: *+${raw}*\n│ ▫️ الحالة: *مسجل على واتساب ✅*\n│ ▫️ المعرف: \`${data.jid}\`\n│ ▫️ رابط مباشر: https://wa.me/${raw}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━╯`);
-        } else {
-          reply(`╭━━━〔 📱 *نتيجة فحص الرقم* 〕━━━╮\n│\n│ ▫️ الرقم: *+${raw}*\n│ ▫️ الحالة: *غير مسجل على واتساب ❌*\n│\n╰━━━━━━━━━━━━━━━━━━━━━━╯`);
-        }
-      } catch (e) {
-        reply(`❌ حدث خطأ أثناء فحص الرقم: ${e.message}`);
-      }
-    },
-  },
-
-  {
     name: 'اقرأ_المزيد',
     aliases: ['readmore', 'اقرا_المزيد', 'قراءة_المزيد', 'مزيد'],
     desc: 'صناعة رسالة تحتوي على زر "قراءة المزيد" المخفي (ضع علامة | بين الجزأين)',
@@ -38,21 +14,6 @@ export default [
       const visible = parts[0]?.trim() || '';
       const hidden = parts.slice(1).join('|').trim() || '🎉 انتهت الرسالة!';
       reply(`${visible} ${readMore} ${hidden}`);
-    },
-  },
-
-  {
-    name: 'رابط_واتس',
-    aliases: ['walink', 'wa_link', 'رابط_رقم'],
-    desc: 'عمل رابط واتساب مباشر وسريع لأي رقم هاتف مع رسالة اختيارية',
-    async run({ args, reply }) {
-      const num = (args[0] || '').replace(/\D/g, '');
-      if (!num || num.length < 7) {
-        return reply('💡 اكتب الرقم بالصيغة الدولية بعد الأمر مع رسالة اختيارية.\nمثال: */رابط_واتس 201012345678 مرحباً أود الاستفسار*');
-      }
-      const msg = args.slice(1).join(' ');
-      const link = msg ? `https://wa.me/${num}?text=${encodeURIComponent(msg)}` : `https://wa.me/${num}`;
-      reply(`╭━━━〔 🔗 *رابط واتساب مباشر* 〕━━━╮\n│\n│ 📱 الرقم: *+${num}*\n│ 🔗 الرابط:\n│ ${link}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━╯`);
     },
   },
 
@@ -140,84 +101,6 @@ export default [
       const url = `https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=15&data=${encodeURIComponent(content)}`;
       const { buffer } = await getBuffer(url);
       await send({ image: buffer, caption: `✅ *كود QR جاهز*\n📌 المحتوى: \`${content.slice(0, 100)}\`` });
-    },
-  },
-
-  {
-    name: 'سكرين2',
-    aliases: ['ss', 'screenshot', 'لقطة_شاشة', 'تصوير_موقع'],
-    desc: 'التقاط لقطة شاشة كاملة الدقة لأي موقع ويب',
-    async run({ text, send, reply, react }) {
-      let targetUrl = text.trim();
-      if (!targetUrl) return reply('💡 اكتب رابط الموقع المراد تصويره بعد الأمر.\nمثال: */سكرين https://github.com*');
-      if (!/^https?:\/\//i.test(targetUrl)) targetUrl = 'https://' + targetUrl;
-      await react('📸');
-      try {
-        const shotUrl = `https://image.thum.io/get/width/1280/crop/800/noanimate/${targetUrl}`;
-        const { buffer } = await getBuffer(shotUrl);
-        await send({ image: buffer, caption: `📸 *لقطة شاشة للموقع:*\n🌐 ${targetUrl}` });
-      } catch (e) {
-        reply(`❌ تعذر التقاط صورة للموقع: ${e.message}`);
-      }
-    },
-  },
-
-  {
-    name: 'ايبي2',
-    aliases: ['ip', 'ipinfo', 'دومين', 'فحص_ايبي'],
-    desc: 'استخراج تفاصيل ومعلومات عنوان IP أو نطاق دومين (الدولة، المدينة، المزود)',
-    async run({ text, reply, react }) {
-      const q = (text || '').trim();
-      if (!q) return reply('💡 اكتب عنوان الـ IP أو اسم الدومين.\nمثال: */ايبي 8.8.8.8* أو */ايبي google.com*');
-      await react('🌐');
-      try {
-        const j = await getJson(`http://ip-api.com/json/${encodeURIComponent(q)}`);
-        if (j.status !== 'success') return reply(`❌ تعذر العثور على بيانات لـ "${q}". تأكد من صحة العنوان.`);
-        let t = `╭━━━〔 🌐 *معلومات عنوان IP* 〕━━━╮\n│\n`;
-        t += `│ ▫️ الهدف: *${q}*\n`;
-        t += `│ ▫️ الـ IP: *${j.query}*\n`;
-        t += `│ ▫️ الدولة: *${j.country} (${j.countryCode})*\n`;
-        t += `│ ▫️ المنطقة / المدينة: *${j.regionName} - ${j.city}*\n`;
-        t += `│ ▫️ مزود الخدمة (ISP): *${j.isp}*\n`;
-        t += `│ ▫️ المنظمة: *${j.org || j.as || '—'}*\n`;
-        t += `│ ▫️ التوقيت: *${j.timezone}*\n`;
-        t += `│ ▫️ الإحداثيات: *${j.lat}, ${j.lon}*\n`;
-        t += `│ ▫️ خرائط: https://maps.google.com/?q=${j.lat},${j.lon}\n`;
-        t += `│\n╰━━━━━━━━━━━━━━━━━━━━━━╯`;
-        reply(t);
-      } catch (e) {
-        reply(`❌ حدث خطأ أثناء الاستعلام: ${e.message}`);
-      }
-    },
-  },
-
-  {
-    name: 'ويكي2',
-    aliases: ['wiki', 'wikipedia', 'ويكيبيديا', 'معلومات_عن'],
-    desc: 'البحث في موسوعة ويكيبيديا العربية والحصول على ملخص المقال',
-    async run({ text, send, reply, react }) {
-      if (!text) return reply('💡 اكتب موضوع البحث بعد الأمر.\nمثال: */ويكي الأهرامات* أو */ويكي الذكاء الاصطناعي*');
-      await react('📚');
-      try {
-        const j = await getJson(`https://ar.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(text.trim())}`);
-        if (!j || j.type === 'https://mediawiki.org/wiki/HyperSwitch/errors/not_found') {
-          return reply(`❌ لم يتم العثور على نتائج في ويكيبيديا عن: "${text}".`);
-        }
-        let t = `╭━━━〔 📖 *${j.title}* 〕━━━╮\n\n`;
-        t += `${j.extract || 'لا يوجد ملخص نصي متاح.'}\n\n`;
-        t += `🔗 *رابط المقال بالكامل:*\n${j.content_urls?.desktop?.page || `https://ar.wikipedia.org/wiki/${encodeURIComponent(text)}`}\n`;
-        t += `╰━━━━━━━━━━━━━━━━━━━━━━╯`;
-
-        if (j.thumbnail?.source) {
-          try {
-            const { buffer } = await getBuffer(j.thumbnail.source);
-            return await send({ image: buffer, caption: t });
-          } catch {}
-        }
-        reply(t);
-      } catch (e) {
-        reply(`❌ حدث خطأ أثناء البحث في ويكيبيديا: ${e.message}`);
-      }
     },
   },
 

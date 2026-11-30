@@ -57,21 +57,6 @@ async function image(getMedia, reply, types = ['imageMessage', 'stickerMessage']
 }
 
 export default [
-  { name: 'ملصق_احترافي', aliases: ['sticker', 's', 'استيكر'], desc: 'تحويل أي صورة لملصق (حقوق مخصصة: /ملصق البكج | المطور)',
-    async run({ text, getMedia, send, reply, react }) {
-      const b = await image(getMedia, reply);
-      if (!b) return;
-      await react('🎨');
-      let pack = config.botName, author = config.developer;
-      if (text && text.includes('|')) {
-        const parts = text.split('|').map(s => s.trim());
-        if (parts[0]) pack = parts[0];
-        if (parts[1]) author = parts[1];
-      }
-      const webp = await sharp(b).resize(512, 512, { fit: 'contain', background: CLEAR }).webp().toBuffer();
-      await send({ sticker: addExif(webp, pack, author) });
-    } },
-
   { name: 'ملصق_نص', aliases: ['ttp', 'attp'], desc: 'تحويل نص مكتوب لملصق احترافي',
     async run({ text, send, reply, react }) {
       if (!text) return reply('اكتب النص بعد الأمر.\nمثال: */ملصق_نص صباح الخير يا غالي*');

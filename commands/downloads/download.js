@@ -224,7 +224,7 @@ const site = (name, regex, kind = 'video') => ({
 export default [
   {
     name: 'ميديا',
-    aliases: ['media', 'alldl', 'تحميل_ميديا', 'سوشيال', 'تنزيل'],
+    aliases: ['media', 'alldl', 'تحميل_ميديا', 'سوشيال'],
     desc: 'التحميل الشامل من إنستجرام، تيك توك، فيسبوك، تويتر، ثريدز، ويوتيوب',
     async run(c) {
       const url = c.text.trim();

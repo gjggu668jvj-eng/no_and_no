@@ -55,7 +55,16 @@ function unwrap(msg) {
 }
 
 const getCI = msg => {
-  const k = Object.keys(msg || {}).find(t => msg[t]?.contextInfo);
+  if (!msg) return null;
+  const priorityKeys = [
+    'extendedTextMessage', 'imageMessage', 'videoMessage', 'audioMessage',
+    'documentMessage', 'stickerMessage', 'buttonsResponseMessage',
+    'templateButtonReplyMessage', 'listResponseMessage', 'interactiveResponseMessage'
+  ];
+  for (const k of priorityKeys) {
+    if (msg[k]?.contextInfo) return msg[k].contextInfo;
+  }
+  const k = Object.keys(msg).find(t => msg[t]?.contextInfo);
   return k ? msg[k].contextInfo : null;
 };
 
@@ -538,8 +547,22 @@ export async function handle(sock, m) {
   if (cmd.botAdmin && !isBotAdmin) return reply('⚠️ يجب ترقية البوت لمشرف أولاً ليتمكن من تنفيذ هذا الأمر.');
   if (cmd.section === 'games' && isGroup && g.games === false) return reply('🎮 تم تعطيل الألعاب في هذه المجموعة من قِبل الأدمن.');
 
-  // تحديد الهدف (منشن / رد / رقم)
-  let tRaw = mentioned[0] || (ci?.participant ? canon(ci.participant) : null);
+  // تحديد الهدف (منشن / رد على رسالة / رقم)
+  let quotedParticipant = ci?.participantPn || ci?.participant || ci?.participantAlt || null;
+  if (!quotedParticipant && ci?.stanzaId) {
+    try {
+      const { getStoredMessage } = await import('./lib/message_store.js');
+      const stored = getStoredMessage(ci.stanzaId);
+      if (stored?.key?.participantPn || stored?.key?.participant || stored?.participant) {
+        quotedParticipant = stored.key?.participantPn || stored.key?.participant || stored.participant;
+      }
+    } catch {}
+  }
+  if (!quotedParticipant && ci?.remoteJid && !ci.remoteJid.endsWith('@g.us')) {
+    quotedParticipant = ci.remoteJid;
+  }
+
+  let tRaw = mentioned[0] || (quotedParticipant ? canon(quotedParticipant) : null);
   const a0 = (rawArgs[0] || '').replace(/[\s+]/g, '');
   const numArg = /^\d{7,15}$/.test(a0);
   if (!tRaw && numArg) tRaw = a0 + '@s.whatsapp.net';
@@ -547,8 +570,21 @@ export async function handle(sock, m) {
   const rest = (rawArgs[0]?.startsWith('@') || (numArg && target)) ? rawArgs.slice(1) : rawArgs;
 
   const quotedMsg = ci?.quotedMessage ? unwrap(ci.quotedMessage) : null;
-  const quoted = quotedMsg ? { id: ci.stanzaId, participant: ci.participant, message: quotedMsg } : null;
+  const quoted = quotedMsg ? { id: ci.stanzaId, participant: quotedParticipant || ci.participant, message: quotedMsg } : null;
   const quotedText = quotedMsg ? textOf(quotedMsg) : '';
+
+  // توافق كامل مع الأوامر التي تستخدم m.sender أو m.quoted
+  m.sender = sender;
+  m.quoted = quoted ? {
+    ...quoted,
+    sender: canon(quoted.participant || target || ''),
+    key: {
+      remoteJid: jid,
+      fromMe: quoted.participant === sock.user?.id,
+      id: quoted.id,
+      participant: quoted.participant || undefined
+    }
+  } : null;
 
   const getMedia = async (types = ['imageMessage', 'videoMessage', 'stickerMessage', 'audioMessage', 'documentMessage']) => {
     let src = m, node = types.find(t => m.message[t]);

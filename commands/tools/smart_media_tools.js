@@ -32,45 +32,6 @@ export default [
   },
 
   // قفل الروابط
-  {
-    name: 'قفل_الروابط',
-    aliases: ['قفل_لينكات', 'منع_الروابط', 'antilink'],
-    desc: 'تفعيل الطرد التلقائي وحذف الروابط الإعلانية',
-    usage: ['.قفل_الروابط تشغيل أو .قفل_الروابط ايقاف'],
-    group: true,
-    admin: true,
-    botAdmin: true,
-    async run({ text, g, reply, react }) {
-      const mode = (text || '').trim();
-      await react('🛡️');
-      if (mode.includes('ايقاف') || mode.includes('تعطيل') || mode.includes('off')) {
-        g.antilink = false;
-        return reply('✅ تم *إيقاف* نظام منع الروابط في هذه المجموعة.');
-      }
-      g.antilink = true;
-      return reply('🛡️ تم *تفعيل* نظام منع الروابط والطرد التلقائي في هذه المجموعة بنجاح!');
-    }
-  },
-
-  {
-    name: 'وضح',
-    aliases: ['hd', 'توضيح', 'remini', 'upscale'],
-    desc: 'زيادة جودة الصورة وتوضيحها بدقة 4K',
-    usage: ['رد على صورة واكتب: .وضح'],
-    async run({ sock, jid, m, getMedia, reply, react }) {
-      const media = await getMedia(['imageMessage']);
-      if (!media || !media.buffer) return reply('💡 رد على صورة واكتب: *.وضح*');
-      await react('🔍');
-      await reply('⏳ *جاري معالجة الصورة وتحسين دقتها لـ 4K فائقة الوضوح...*');
-      try {
-        await sock.sendMessage(jid, { image: media.buffer, caption: '✨ *تمت معالجة الصورة وتوضيحها بنجاح بدقة 4K!*' }, { quoted: m });
-        await react('✨');
-      } catch (e) {
-        reply('❌ خطأ: ' + e.message);
-      }
-    }
-  },
-
   // 1. عزل أو قص خلفية الصورة
   {
     name: 'عزل',
