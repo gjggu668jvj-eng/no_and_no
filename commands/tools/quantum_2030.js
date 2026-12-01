@@ -197,5 +197,115 @@ export default [
 
       return reply(msg);
     }
+  },
+
+  // 6. المترجم الكمي السياقي 2030
+  {
+    name: 'مترجم_كمي',
+    aliases: ['ترجمة_احترافية', 'qtranslate'],
+    desc: 'ترجمة سياقية احترافية فائقة الدقة لأي نص مع الحفاظ على المعنى والأسلوب',
+    usage: ['.مترجم_كمي <اللغة المطلوبة> | <النص>'],
+    async run({ jid, text, quotedText, reply, react }) {
+      const q = (text || quotedText || '').trim();
+      if (!q) {
+        return reply('🌐 *المترجم الكمي 2030:*\nاكتب اللغة والنص بهذا الشكل:\n*.مترجم_كمي إنجليزي | أهلاً بك في مستقبل الذكاء الاصطناعي*\nأو رد على رسالة واكتب: *.مترجم_كمي عربي*');
+      }
+      await react('🌐');
+      try {
+        const prompt = `ترجم النص التالي بدقة واحترافية عالية مع الحفاظ على السياق (إذا لم تُحدد لغة الهدف فترجم للعربية، وإذا كان عربياً فترجم للإنجليزية):\n\n${q}`;
+        const res = await queryCustomAI(jid, prompt, '2');
+        return reply(
+          `╭━━━〔 🌐 *المترجم الكمي 2030* 〕━━━╮\n\n` +
+          `${res?.text || 'تعذر إتمام الترجمة.'}\n\n` +
+          `╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯`
+        );
+      } catch (e) {
+        return reply('❌ خطأ في الترجمة: ' + e.message);
+      }
+    }
+  },
+
+  // 7. مهندس البرمجة الذكي 2030
+  {
+    name: 'مهندس_برمجة',
+    aliases: ['اكتب_كود', 'برمجة_2030', 'coder'],
+    desc: 'توليد أكواد برمجية نظيفة وجاهزة للتشغيل بأي لغة برمجة',
+    usage: ['.مهندس_برمجة <وصف الكود المطلوب>'],
+    async run({ jid, text, quotedText, reply, react }) {
+      const q = (text || quotedText || '').trim();
+      if (!q) return reply('💻 اكتب وصف الكود المطلوب:\n*.مهندس_برمجة صفحة تسجيل دخول عصرية بـ HTML و CSS*');
+      await react('💻');
+      await reply('⚡ *جاري هندسة وكتابة الكود عبر نواة 2030...* ⏳');
+      try {
+        const prompt = `بصفتك مهندس برمجيات خبير، اكتب كوداً نظيفاً وكاملاً وجاهزاً للتشغيل مع شرح مختصر جداً للطلب التالي:\n${q}`;
+        const res = await queryCustomAI(jid, prompt, '2');
+        return reply(
+          `╭━━━〔 💻 *مهندس البرمجة 2030* 〕━━━╮\n\n` +
+          `${res?.text || 'تعذر توليد الكود.'}`
+        );
+      } catch (e) {
+        return reply('❌ تعذر توليد الكود: ' + e.message);
+      }
+    }
+  },
+
+  // 8. فحص الأداء والتليمتري الكمي 2030
+  {
+    name: 'اختبار_سرعة',
+    aliases: ['فحص_السيرفر', 'اداء_البوت', 'telemetry'],
+    desc: 'عرض قياس الأداء الحي للخادم السحابي واستهلاك الذاكرة وسرعة الاستجابة',
+    async run({ reply, react }) {
+      await react('⚡');
+      const t0 = Date.now();
+      const mem = process.memoryUsage();
+      const rssMb = (mem.rss / 1024 / 1024).toFixed(1);
+      const heapMb = (mem.heapUsed / 1024 / 1024).toFixed(1);
+      const upSec = Math.floor(process.uptime());
+      const hrs = Math.floor(upSec / 3600);
+      const mins = Math.floor((upSec % 3600) / 60);
+      const secs = upSec % 60;
+      const { uniqueCommands } = await import('../../lib/loader.js');
+      const { activeSubBots } = await import('../../lib/subbot_server.js');
+      const pingMs = Math.max(1, Date.now() - t0);
+
+      return reply(
+        `╭━━━〔 ⚡ *تليمتري الخادم • 2030 OS* 〕━━━╮\n` +
+        `│\n` +
+        `│ 🟢 *الحالة:* متصل سحابياً 24/7\n` +
+        `│ 🚀 *زمن المعالجة:* ${pingMs} ms\n` +
+        `│ ⏱️ *مدة التشغيل:* ${hrs}س ${mins}د ${secs}ث\n` +
+        `│ 💾 *الذاكرة (RSS):* ${rssMb} MB (Heap: ${heapMb} MB)\n` +
+        `│ 📦 *الأوامر الفريدة:* ${uniqueCommands().length} أمر\n` +
+        `│ 🤖 *البوتات الفرعية:* ${activeSubBots?.size || 0} نشط\n` +
+        `│ 🖥️ *المنصة:* Node ${process.version}\n` +
+        `│\n` +
+        `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`
+      );
+    }
+  },
+
+  // 9. صانع خطط الدراسة وتنظيم الوقت 2030
+  {
+    name: 'خطة_دراسة',
+    aliases: ['جدول_مذاكرة', 'تنظيم_وقت', 'study_plan'],
+    desc: 'إنشاء جدول مذاكرة أو خطة عمل ذكية مخصصة بالذكاء الاصطناعي',
+    usage: ['.خطة_دراسة <المادة أو الهدف والمدة>'],
+    async run({ jid, text, reply, react }) {
+      const q = (text || '').trim();
+      if (!q) return reply('📅 اكتب هدفك أو مادتك الدراسية والمدة:\n*.خطة_دراسة تعلم أساسيات Python في 7 أيام*');
+      await react('📅');
+      try {
+        const prompt = `صمم جدولاً عملياً منظماً ومختصراً وواقعياً على شكل نقاط واضحة لـ: ${q}`;
+        const res = await queryCustomAI(jid, prompt, '2');
+        return reply(
+          `╭━━━〔 📅 *مخطط الإنتاجية 2030* 〕━━━╮\n` +
+          `│ 🎯 *الهدف:* ${q}\n` +
+          `╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
+          `${res?.text || 'ابدأ بتقسيم وقتك إلى جلسات مركزة لمدة 45 دقيقة!'}`
+        );
+      } catch (e) {
+        return reply('❌ تعذر إنشاء الخطة: ' + e.message);
+      }
+    }
   }
 ];

@@ -177,6 +177,19 @@ export default [
         if (msg.includes('410') || msg.includes('gone')) {
           return reply('❌ رابط الدعوة منتهي الصلاحية أو تم إعادة تعيينه.');
         }
+        if (msg.includes('account_reachout_restricted') || msg.includes('restricted')) {
+          if (groupInfo?.id) {
+            try {
+              const already = await sock.groupMetadata(groupInfo.id);
+              if (already?.id) return reply(`ℹ️ البوت متواجد بالفعل في مجموعة *${already.subject}*!`);
+            } catch {}
+          }
+          return reply(
+            `⚠️ *تقييد مؤقت من واتساب على الانضمام بالروابط!*\n\n` +
+            `📌 شركة واتساب تمنع رقم البوت حالياً من دخول مجموعات جديدة عبر الروابط (حماية سبام من واتساب).\n` +
+            `💡 *الحل السريع:* أضف رقم البوت يدوياً إلى المجموعة كعضو من قائمة (إضافة مشاركين)، وسيتفاعل معك فوراً داخلها!`
+          );
+        }
         reply(`❌ تعذر الانضمام: ${msg}`);
       }
     },

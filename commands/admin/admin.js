@@ -3,7 +3,8 @@
 // ══════════════════════════════════════════════════════════════
 
 import { db, save } from '../../lib/db.js';
-import { numOf } from '../../lib/utils.js';
+import { numOf, execGroupParticipantAction } from '../../lib/utils.js';
+import { clearMeta } from '../../handler.js';
 import { downloadMediaMessage } from '@whiskeysockets/baileys';
 
 export default [
@@ -14,14 +15,14 @@ export default [
     usage: ['.طرد @العضو أو بالرد على رسالته'],
     admin: true,
     group: true,
-    async run({ sock, jid, target, reply }) {
+    async run({ sock, jid, target, partOf, meta, reply }) {
       if (!target) return reply('⚠️ منشن الشخص أو رد على رسالته لطرده من المجموعة!');
-      try {
-        await sock.groupParticipantsUpdate(jid, [target], 'remove');
-        return reply(`🚪 *تم طرد العضو @${numOf(target)} بنجاح من المجموعة.* 👢`, [target]);
-      } catch (e) {
-        return reply('❌ تأكد أن البوت يملك صلاحية الأدمن في المجموعة!');
+      const res = await execGroupParticipantAction(sock, jid, target, 'remove', partOf, meta);
+      if (res.ok) {
+        clearMeta(jid);
+        return reply(`🚪 *تم طرد العضو @${numOf(target)} بنجاح من المجموعة.* 👢`, [res.jid || target]);
       }
+      return reply(`❌ ${res.error}`);
     }
   },
 
@@ -66,7 +67,7 @@ export default [
     usage: ['.انذار @العضو'],
     admin: true,
     group: true,
-    async run({ sock, jid, target, reply }) {
+    async run({ sock, jid, target, partOf, meta, reply }) {
       if (!target) return reply('⚠️ منشن العضو أو رد على رسالته لتحذيره!');
 
       db.groups[jid] ??= {};
@@ -77,12 +78,13 @@ export default [
       save();
 
       if (count >= 3) {
-        try {
-          await sock.groupParticipantsUpdate(jid, [target], 'remove');
+        const res = await execGroupParticipantAction(sock, jid, target, 'remove', partOf, meta);
+        if (res.ok) {
+          clearMeta(jid);
           delete db.groups[jid].warns[num];
           save();
-          return reply(`⛔ *تجاوز العضو @${num} 3 إنذارات وتم طرده تلقائياً من المجموعة!* 🚪`, [target]);
-        } catch {}
+          return reply(`⛔ *تجاوز العضو @${num} 3 إنذارات وتم طرده تلقائياً من المجموعة!* 🚪`, [res.jid || target]);
+        }
       }
 
       return reply(`⚠️ *تم توجيه إنذار للعضو @${num}!*\n📊 عدد الإنذارات الحالي: [${count}/3]\n📌 تنبيه: عند وصول 3 إنذارات سيتم الطرد الفوري.`, [target]);
@@ -96,14 +98,14 @@ export default [
     usage: ['.رفع @العضو أو بالرد على رسالته'],
     admin: true,
     group: true,
-    async run({ sock, jid, target, reply }) {
+    async run({ sock, jid, target, partOf, meta, reply }) {
       if (!target) return reply('⚠️ منشن العضو أو رد على رسالته لترقيته مشرفاً!');
-      try {
-        await sock.groupParticipantsUpdate(jid, [target], 'promote');
-        return reply(`👑 *تمت ترقية @${numOf(target)} ليصبح مشرفاً في المجموعة بنجاح!* 🎉`, [target]);
-      } catch (e) {
-        return reply('❌ فشلت الترقية. تأكد أن البوت مشرف.');
+      const res = await execGroupParticipantAction(sock, jid, target, 'promote', partOf, meta);
+      if (res.ok) {
+        clearMeta(jid);
+        return reply(`👑 *تمت ترقية @${numOf(target)} ليصبح مشرفاً في المجموعة بنجاح!* 🎉`, [res.jid || target]);
       }
+      return reply(`❌ ${res.error}`);
     }
   },
 
@@ -114,14 +116,14 @@ export default [
     usage: ['.تنزيل @المشرف أو بالرد على رسالته'],
     admin: true,
     group: true,
-    async run({ sock, jid, target, reply }) {
+    async run({ sock, jid, target, partOf, meta, reply }) {
       if (!target) return reply('⚠️ منشن المشرف أو رد على رسالته لتنزيله!');
-      try {
-        await sock.groupParticipantsUpdate(jid, [target], 'demote');
-        return reply(`📉 *تم تنزيل @${numOf(target)} لعضو عادي بنجاح.* 👤`, [target]);
-      } catch (e) {
-        return reply('❌ تأكد أن البوت مشرف.');
+      const res = await execGroupParticipantAction(sock, jid, target, 'demote', partOf, meta);
+      if (res.ok) {
+        clearMeta(jid);
+        return reply(`📉 *تم تنزيل @${numOf(target)} لعضو عادي بنجاح.* 👤`, [res.jid || target]);
       }
+      return reply(`❌ ${res.error}`);
     }
   },
 
