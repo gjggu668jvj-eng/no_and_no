@@ -136,12 +136,14 @@ function clearSessionFiles() {
 }
 
 // ✅ استعادة الجلسة من متغير البيئة (للنشر على Railway/Heroku)
-if (process.env.SESSION_CREDS) {
+if (process.env.SESSION_CREDS && !fs.existsSync(path.join('session', 'creds.json'))) {
   try {
     fs.mkdirSync('session', { recursive: true });
-    const creds = Buffer.from(process.env.SESSION_CREDS, 'base64').toString('utf8');
+    const rawEnv = process.env.SESSION_CREDS.trim();
+    const creds = rawEnv.startsWith('{') ? rawEnv : Buffer.from(rawEnv, 'base64').toString('utf8');
+    JSON.parse(creds); // التأكد أن البيانات صالحة
     fs.writeFileSync(path.join('session', 'creds.json'), creds);
-    console.log('✅ تم استعادة الجلسة من متغير البيئة');
+    console.log('✅ تم استعادة الجلسة الثابتة من متغير البيئة بنجاح');
   } catch (e) {
     console.error('❌ فشل استعادة الجلسة:', e.message);
   }

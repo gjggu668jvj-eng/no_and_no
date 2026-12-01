@@ -102,5 +102,38 @@ export default [
     async run({ reply }) {
       return reply('👑 تم تنفيذ أمر المطور بنجاح.');
     }
+  },
+
+  {
+    name: 'تثبيت_الجلسة',
+    aliases: ['كود_الجلسة', 'حفظ_الجلسة', 'session_creds'],
+    desc: 'استخراج كود تثبيت الجلسة (SESSION_CREDS) لمنع فصل البوت عند تحديث السيرفر على Railway',
+    usage: ['.تثبيت_الجلسة'],
+    owner: true,
+    async run({ sock, jid, sender, isGroup, reply, react }) {
+      const fs = await import('fs');
+      const path = await import('path');
+      const credsPath = path.default.join(process.cwd(), 'session', 'creds.json');
+      if (!fs.default.existsSync(credsPath)) {
+        return reply('❌ لا يوجد ملف جلسة نشط حالياً في `session/creds.json`.');
+      }
+      await react('🔐');
+      try {
+        const raw = fs.default.readFileSync(credsPath, 'utf8');
+        const b64 = Buffer.from(raw, 'utf8').toString('base64');
+        const targetDm = isGroup ? sender : jid;
+
+        await sock.sendMessage(targetDm, {
+          text: `🔐 *كود تثبيت الجلسة الدائم (SESSION_CREDS):*\n\nانسخ الرسالة التالية بالكامل وضعها في Railway > Variables باسم:\n\`SESSION_CREDS\``
+        });
+        await sock.sendMessage(targetDm, { text: b64 });
+
+        if (isGroup) {
+          return reply('🔐 *تم إرسال كود تثبيت الجلسة إلى الخاص بك بأمان!* راجع رسائل الخاص لتثبيته في Railway.');
+        }
+      } catch (e) {
+        return reply('❌ تعذر استخراج الجلسة: ' + e.message);
+      }
+    }
   }
 ];
