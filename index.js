@@ -319,6 +319,7 @@ async function start() {
         isConnecting = false;
         pairingRequested = false;
         wasEverConnected = true;
+        setCurrentQR(null);
         console.log(`\n========================================`);
         console.log(`🟢 [${config.botName}] متصل وشغال بنجاح الآن!`);
         console.log(`💡 لتثبيت هذه الجلسة نهائياً على Railway: أرسل .تثبيت_الجلسة في واتساب وضع الكود في SESSION_CREDS`);
