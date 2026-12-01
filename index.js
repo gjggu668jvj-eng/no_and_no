@@ -136,16 +136,31 @@ function clearSessionFiles() {
 }
 
 // ✅ استعادة الجلسة من متغير البيئة (للنشر على Railway/Heroku)
-if (process.env.SESSION_CREDS && !fs.existsSync(path.join('session', 'creds.json'))) {
-  try {
-    fs.mkdirSync('session', { recursive: true });
-    const rawEnv = process.env.SESSION_CREDS.trim();
-    const creds = rawEnv.startsWith('{') ? rawEnv : Buffer.from(rawEnv, 'base64').toString('utf8');
-    JSON.parse(creds); // التأكد أن البيانات صالحة
-    fs.writeFileSync(path.join('session', 'creds.json'), creds);
-    console.log('✅ تم استعادة الجلسة الثابتة من متغير البيئة بنجاح');
-  } catch (e) {
-    console.error('❌ فشل استعادة الجلسة:', e.message);
+let sessionRestoredFromEnv = false;
+let wasEverConnected = false;
+if (process.env.SESSION_CREDS) {
+  let shouldRestore = !fs.existsSync(path.join('session', 'creds.json'));
+  if (!shouldRestore) {
+    try {
+      const cur = JSON.parse(fs.readFileSync(path.join('session', 'creds.json'), 'utf8') || '{}');
+      if (!cur.registered && !cur.me?.id) shouldRestore = true;
+    } catch {
+      shouldRestore = true;
+    }
+  }
+  if (shouldRestore) {
+    try {
+      fs.mkdirSync('session', { recursive: true });
+      const rawEnv = process.env.SESSION_CREDS.trim();
+      const creds = rawEnv.startsWith('{') ? rawEnv : Buffer.from(rawEnv, 'base64').toString('utf8');
+      const parsedCreds = JSON.parse(creds); // التأكد أن البيانات صالحة
+      fs.writeFileSync(path.join('session', 'creds.json'), creds);
+      sessionRestoredFromEnv = true;
+      const restoredNum = parsedCreds?.me?.id ? parsedCreds.me.id.split(':')[0].split('@')[0] : 'غير معروف';
+      console.log(`✅ تم استعادة الجلسة الثابتة من متغير البيئة للرقم: +${restoredNum} (registered: ${Boolean(parsedCreds?.registered)})`);
+    } catch (e) {
+      console.error('❌ فشل استعادة الجلسة من SESSION_CREDS:', e.message);
+    }
   }
 }
 
@@ -203,15 +218,19 @@ async function start() {
       } catch {}
     }
 
-        // لا نمسح الجلسة إلا إذا تغير الرقم المستهدف فقط لمنع مسح المفاتيح أثناء الربط
+    // لا نمسح الجلسة إلا إذا تغير الرقم المستهدف ولم يكن هناك SESSION_CREDS صريح
     if (fs.existsSync('session/creds.json')) {
       try {
         const raw = JSON.parse(fs.readFileSync('session/creds.json', 'utf8') || '{}');
         const credPhone = raw.me?.id ? raw.me.id.split(':')[0].split('@')[0].replace(/\D/g, '') : '';
         const targetPhone = config.botNumber ? config.botNumber.replace(/\D/g, '') : '';
         if (credPhone && targetPhone && credPhone !== targetPhone) {
-          console.log('🔄 تغير رقم الهاتف المستهدف. جاري تنظيف الجلسة القديمة...');
-          clearSessionFiles();
+          if (process.env.SESSION_CREDS || sessionRestoredFromEnv) {
+            console.log(`ℹ️ ملاحظة: رقم الجلسة (${credPhone}) يختلف عن BOT_NUMBER (${targetPhone}) — سيتم استخدام SESSION_CREDS بدون مسح الجلسة.`);
+          } else {
+            console.log('🔄 تغير رقم الهاتف المستهدف. جاري تنظيف الجلسة القديمة...');
+            clearSessionFiles();
+          }
         }
       } catch {}
     }
@@ -299,8 +318,10 @@ async function start() {
       if (connection === 'open') {
         isConnecting = false;
         pairingRequested = false;
+        wasEverConnected = true;
         console.log(`\n========================================`);
         console.log(`🟢 [${config.botName}] متصل وشغال بنجاح الآن!`);
+        console.log(`💡 لتثبيت هذه الجلسة نهائياً على Railway: أرسل .تثبيت_الجلسة في واتساب وضع الكود في SESSION_CREDS`);
         console.log(`========================================\n`);
         initAutoBackup(sock);
 
@@ -378,7 +399,11 @@ async function start() {
         const code = lastDisconnect?.error?.output?.statusCode;
         if (code === DisconnectReason.loggedOut) {
           pairingRequested = false;
-          if (sock.authState.creds.registered) {
+          if (sessionRestoredFromEnv && !wasEverConnected) {
+            console.log('🔴 تحذير مهم: كود SESSION_CREDS الموجود في Railway تم إلغاء ربطه من الهاتف أو انتهت صلاحيته (401 Logged Out)!');
+            console.log('💡 الحل: اربط البوت مرة واحدة بكود الربط الجديد الآن، ثم اكتب .تثبيت_الجلسة في واتساب وانسخ الكود الجديد وضعه في SESSION_CREDS على Railway.');
+            sessionRestoredFromEnv = false;
+          } else if (sock.authState.creds.registered) {
             console.log('🔴 تم تسجيل الخروج من الهاتف. جاري مسح الجلسة القديمة...');
           } else {
             console.log('🔄 تنظيف مفاتيح المصافحة المؤقتة لتوليد كود ربط جديد ومستقر...');

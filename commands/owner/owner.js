@@ -120,11 +120,17 @@ export default [
       await react('🔐');
       try {
         const raw = fs.default.readFileSync(credsPath, 'utf8');
+        let parsed = {};
+        try { parsed = JSON.parse(raw); } catch {}
+        if (!parsed.registered && !parsed.me?.id) {
+          return reply('⚠️ الجلسة الحالية غير مكتملة التسجيل بعد! تأكد من إتمام الربط بالهاتف أولاً ثم أعد المحاولة.');
+        }
+        const botPhone = parsed?.me?.id ? parsed.me.id.split(':')[0].split('@')[0] : 'غير معروف';
         const b64 = Buffer.from(raw, 'utf8').toString('base64');
         const targetDm = isGroup ? sender : jid;
 
         await sock.sendMessage(targetDm, {
-          text: `🔐 *كود تثبيت الجلسة الدائم (SESSION_CREDS):*\n\nانسخ الرسالة التالية بالكامل وضعها في Railway > Variables باسم:\n\`SESSION_CREDS\``
+          text: `🔐 *كود تثبيت الجلسة الدائم (SESSION_CREDS):*\n📱 *الرقم المسجل:* +${botPhone}\n\nانسخ الرسالة التالية بالكامل وضعها في Railway > Variables باسم:\n\`SESSION_CREDS\`\n\n⚠️ *ملاحظة هامة:* تأكد أن متغير \`BOT_NUMBER\` في Railway يطابق هذا الرقم أو لا تقم بإلغاء ربط الجهاز من الهاتف.`
         });
         await sock.sendMessage(targetDm, { text: b64 });
 
