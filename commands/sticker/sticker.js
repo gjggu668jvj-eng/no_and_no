@@ -1,8 +1,67 @@
-import { downloadMediaMessage } from '@whiskeysockets/baileys';
+import { downloadMediaMessage, prepareWAMessageMedia, generateWAMessageFromContent } from '@whiskeysockets/baileys';
 import sharp from 'sharp';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { execFile } from 'child_process';
+import pino from 'pino';
+import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
 import { createAudioStickerVideo, convertToOpusAudio, extractAudioFromVideo } from '../../lib/audio_sticker_engine.js';
 import { getDefaultAudioPoster } from '../../lib/audio_poster.js';
 import config from '../../config.js';
+
+const FFMPEG_BIN = ffmpegInstaller?.path || 'ffmpeg';
+const silentLogger = pino({ level: 'silent' });
+
+function runFfmpeg(args) {
+  const execOne = (bin) => new Promise((resolve, reject) => {
+    execFile(bin, args, { timeout: 90000, windowsHide: true }, (err, _out, stderr) => {
+      if (err) reject(new Error(stderr || err.message));
+      else resolve();
+    });
+  });
+  return execOne(FFMPEG_BIN).catch(err => (FFMPEG_BIN !== 'ffmpeg' ? execOne('ffmpeg') : Promise.reject(err)));
+}
+
+async function videoToAnimatedWebp(videoBuf) {
+  const tmp = path.join(os.tmpdir(), `ss_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
+  const inFile = `${tmp}.mp4`;
+  const outFile = `${tmp}.webp`;
+  const ladder = [[512, 60, 15], [384, 60, 15], [320, 45, 12], [256, 30, 10], [256, 20, 8]];
+  fs.writeFileSync(inFile, videoBuf);
+  try {
+    for (const [size, q, fps] of ladder) {
+      await runFfmpeg([
+        '-y', '-v', 'error', '-i', inFile, '-t', '10',
+        '-vf', `fps=${fps},scale=${size}:${size}:force_original_aspect_ratio=increase,crop=${size}:${size}`,
+        '-loop', '0', '-c:v', 'libwebp_anim', '-lossless', '0', '-q:v', String(q), '-preset', 'default', '-an', outFile
+      ]);
+      const buf = addExif(fs.readFileSync(outFile));
+      if (buf.length <= 950 * 1024) return { buffer: buf, size };
+    }
+    return { buffer: addExif(fs.readFileSync(outFile)), size: 256 };
+  } finally {
+    try { fs.unlinkSync(inFile); } catch {}
+    try { fs.unlinkSync(outFile); } catch {}
+  }
+}
+
+async function toTwoPassOpus(mediaBuf, ext = 'mp4') {
+  const tmp = path.join(os.tmpdir(), `op_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
+  const inFile = `${tmp}.${ext}`;
+  const step1 = `${tmp}.s1.ogg`;
+  const outFile = `${tmp}.ogg`;
+  fs.writeFileSync(inFile, mediaBuf);
+  try {
+    await runFfmpeg(['-y', '-v', 'error', '-i', inFile, '-vn', '-t', '10', '-c:a', 'libopus', '-b:a', '64k', step1]);
+    await runFfmpeg(['-y', '-v', 'error', '-i', step1, '-ac', '1', '-c:a', 'libopus', '-b:a', '32k', outFile]);
+    return fs.readFileSync(outFile);
+  } finally {
+    try { fs.unlinkSync(inFile); } catch {}
+    try { fs.unlinkSync(step1); } catch {}
+    try { fs.unlinkSync(outFile); } catch {}
+  }
+}
 
 function addExif(webpBuf, pack = config.botName || 'NO & NO', author = config.developer || 'no and no') {
   try {
@@ -152,25 +211,21 @@ export default [
 
   {
     name: 'استيكر_بصوت',
-    aliases: ['صوت_استيكر', 'صوت_ملصق', 'استيكر_صوت', 'ستيكر_صوت', 'صوت_ستيكر', 'soundsticker'],
-    desc: 'صنع ملصق واتساب حقيقي ناطق بصوت مدمج (بدون تحويله لفيديو - ميزة واتساب الجديدة)',
-    usage: ['رد على مقطع فيديو أو صورة أو مقطع صوتي واكتب: .استيكر_بصوت'],
-    async run({ sock, jid, m, getMedia, quoted, sender, reply, react }) {
+    aliases: ['استيكر_صوتي', 'صوت_استيكر', 'صوت_ملصق', 'استيكر_صوت', 'ستيكر_صوت', 'soundsticker'],
+    desc: 'صنع استيكر واتساب أصلي ناطق بصوت مدمج داخله (Sound Sticker)',
+    usage: ['رد على مقطع فيديو أو أرسل فيديو مع التعليق: .استيكر_صوتي أو .استيكر_بصوت'],
+    async run({ sock, jid, m, getMedia, quoted, reply, react }) {
       await react('🎵');
 
+      let videoBuf = null;
       let audioBuf = null;
       let imgBuf = null;
-      let isVideo = false;
 
       // 1. فحص وسائط الرسالة الحالية
       const curMedia = await getMedia(['imageMessage', 'videoMessage', 'audioMessage', 'stickerMessage', 'documentMessage']);
       if (curMedia) {
         if (curMedia.type === 'videoMessage') {
-          isVideo = true;
-          imgBuf = curMedia.buffer;
-          try {
-            audioBuf = await extractAudioFromVideo(curMedia.buffer);
-          } catch {}
+          videoBuf = curMedia.buffer;
         } else if (curMedia.type === 'imageMessage' || curMedia.type === 'stickerMessage') {
           imgBuf = curMedia.buffer;
         } else if (curMedia.type === 'audioMessage' || curMedia.mime?.includes('audio')) {
@@ -181,13 +236,8 @@ export default [
       // 2. فحص الرسالة المردود عليها (quoted)
       if (quoted?.message) {
         const qm = quoted.message;
-        if (qm.videoMessage) {
-          isVideo = true;
-          const vBuf = await downloadMediaMessage(quoted, 'buffer', {}).catch(() => null);
-          if (vBuf) {
-            imgBuf = imgBuf || vBuf;
-            try { audioBuf = audioBuf || await extractAudioFromVideo(vBuf); } catch {}
-          }
+        if (!videoBuf && qm.videoMessage) {
+          videoBuf = await downloadMediaMessage(quoted, 'buffer', {}).catch(() => null);
         }
         if (!imgBuf && (qm.imageMessage || qm.stickerMessage)) {
           imgBuf = await downloadMediaMessage(quoted, 'buffer', {}).catch(() => null);
@@ -197,72 +247,68 @@ export default [
         }
       }
 
-      if (!imgBuf && !audioBuf) {
-        return reply('💡 *طريقة استخدام استيكر بصوت (الميزة الجديدة في واتساب):*\n' +
-          '▪️ رد على أي مقطع فيديو واكتب: *.استيكر_بصوت* (يحول الفيديو لملصق حقيقي شفاف + صوته النقي مباشرة).\n' +
-          '▪️ أو رد على مقطع صوتي ومعه صورة لدمجهما كملصق ناطق.\n' +
-          '▪️ أو رد على ملصق ومعه فويس نوت.');
+      if (!videoBuf && !imgBuf && !audioBuf) {
+        return reply('💡 *طريقة استخدام استيكر بصوت (Sound Sticker الأصلي):*\n' +
+          '▪️ أرسل مقطع فيديو مع التعليق: *.استيكر_صوتي* (أو رد على أي فيديو).\n' +
+          '▪️ يحول الفيديو إلى استيكر متحرك مدمج بداخله الصوت الأصلي مباشرة عند الضغط عليه!');
       }
 
-      await reply('⏳ *جاري إنشاء استيكر واتساب الحقيقي وتجهيز الصوت المرفق...* 🎨');
+      await reply('⏳ *جاري صناعة Sound Sticker الأصلي ودمج الصوت بتقنية 2-Pass Opus...* 🔊');
 
       try {
-        // تحويل الصورة أو فريم الفيديو لملصق WebP حقيقي 512x512
-        let webpBuf;
-        if (imgBuf) {
-          if (isVideo) {
-            webpBuf = await sharp(imgBuf, { animated: true })
-              .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-              .webp({ quality: 65, effort: 4 })
-              .toBuffer().catch(async () => {
-                return await sharp(imgBuf)
-                  .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-                  .webp({ quality: 80 })
-                  .toBuffer();
-              });
-          } else {
-            webpBuf = await sharp(imgBuf)
-              .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-              .webp({ quality: 80 })
-              .toBuffer();
-          }
+        let finalSticker;
+        let webpSize = 512;
+        let isAnimated = false;
+        let oggBuf = null;
+
+        if (videoBuf) {
+          const anim = await videoToAnimatedWebp(videoBuf);
+          finalSticker = anim.buffer;
+          webpSize = anim.size;
+          isAnimated = true;
+          try { oggBuf = await toTwoPassOpus(videoBuf, 'mp4'); } catch {}
         } else {
-          // صورة افتراضية
-          const defImg = await getDefaultAudioPoster();
-          webpBuf = await sharp(defImg)
-            .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-            .webp({ quality: 80 })
-            .toBuffer();
-        }
-
-        // حقن بيانات Exif الرسمية للملصق ليعمل مباشرة في واتساب
-        const finalSticker = addExif(webpBuf);
-
-        // 1. إرسال الملصق الحقيقي
-        const sentSticker = await sock.sendMessage(jid, {
-          sticker: finalSticker,
-          contextInfo: {
-            forwardingScore: 999,
-            isForwarded: true,
-            forwardedNewsletterMessageInfo: {
-              newsletterJid: config.newsletterJid || '120363388701824962@newsletter',
-              newsletterName: config.newsletterName || 'no and no',
-              serverMessageId: 1
-            }
+          if (imgBuf) {
+            finalSticker = addExif(await sharp(imgBuf).resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 80 }).toBuffer());
+          } else {
+            const defImg = await getDefaultAudioPoster();
+            finalSticker = addExif(await sharp(defImg).resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 80 }).toBuffer());
           }
-        }, { quoted: m });
-
-        // 2. إذا وُجد صوت، نرسل مقطع الصوت فوراً مرتبطاً بالملصق بصيغة Opus PTT النقية
-        if (audioBuf) {
-          const opusBuf = await convertToOpusAudio(audioBuf);
-          await sock.sendMessage(jid, {
-            audio: opusBuf,
-            mimetype: 'audio/ogg; codecs=opus',
-            ptt: true
-          }, { quoted: sentSticker });
+          if (audioBuf) {
+            try { oggBuf = await toTwoPassOpus(audioBuf, 'ogg'); } catch {}
+          }
         }
 
-        await react('✨');
+        if (oggBuf && typeof sock.waUploadToServer === 'function') {
+          try {
+            const uploadOpts = { upload: sock.waUploadToServer, logger: silentLogger };
+            const { stickerMessage } = await prepareWAMessageMedia({ sticker: finalSticker }, uploadOpts);
+            stickerMessage.isAnimated = isAnimated;
+            stickerMessage.width = webpSize;
+            stickerMessage.height = webpSize;
+
+            const { audioMessage } = await prepareWAMessageMedia({ audio: oggBuf }, uploadOpts);
+            stickerMessage.audioMessage = audioMessage;
+
+            const waMsg = generateWAMessageFromContent(
+              jid,
+              { audioStickerMessage: { message: { stickerMessage } } },
+              { userJid: sock.user?.id, quoted: m }
+            );
+            await sock.relayMessage(jid, waMsg.message, { messageId: waMsg.key.id });
+            await react('✅');
+            return;
+          } catch (relayErr) {
+            console.warn('[SoundSticker relay fallback]:', relayErr?.message || relayErr);
+          }
+        }
+
+        // بديل تلقائي في حال عدم وجود صوت أو تعذر relayMessage
+        const sentSticker = await sock.sendMessage(jid, { sticker: finalSticker }, { quoted: m });
+        if (oggBuf) {
+          await sock.sendMessage(jid, { audio: oggBuf, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: sentSticker });
+        }
+        await react('✅');
       } catch (err) {
         console.error('Audio sticker error:', err);
         reply('❌ تعذر إنشاء الاستيكر الصوتي: ' + err.message);
