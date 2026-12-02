@@ -284,13 +284,7 @@ export async function handle(sock, m) {
   };
 
   const send = content => {
-    let payload = { ...content };
-    if (payload.text && typeof payload.text === 'string' && !payload.text.includes('whatsapp.com/channel')) {
-      payload.text += CHANNEL_FOOTER_ATTACHMENT;
-    }
-    if (payload.caption && typeof payload.caption === 'string' && !payload.caption.includes('whatsapp.com/channel')) {
-      payload.caption += CHANNEL_FOOTER_ATTACHMENT;
-    }
+    const payload = { ...content };
     return sock.sendMessage(jid, { ...payload, contextInfo: { ...(payload.contextInfo || {}), ...channelContext } }, { quoted: m });
   };
   const react = emoji => sock.sendMessage(jid, { react: { text: emoji, key: m.key } }).catch(() => {});

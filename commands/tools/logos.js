@@ -1,5 +1,30 @@
+import sharp from 'sharp';
 import config from '../../config.js';
 import { getBuffer } from '../../lib/utils.js';
+
+async function renderFallbackLogoPng(text, styleName) {
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const palettes = [
+    ['#090d16', '#1e1b4b', '#38bdf8'],
+    ['#140b24', '#4c1d95', '#f472b6'],
+    ['#0b191e', '#065f46', '#34d399'],
+    ['#1c1108', '#78350f', '#fbbf24'],
+  ];
+  const [c1, c2, accent] = palettes[styleName.length % palettes.length];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="600">
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/>
+      </linearGradient>
+    </defs>
+    <rect width="1024" height="600" fill="url(#bg)"/>
+    <circle cx="512" cy="300" r="240" fill="${accent}" fill-opacity="0.12"/>
+    <rect x="40" y="40" width="944" height="520" rx="40" fill="none" stroke="${accent}" stroke-width="5" stroke-opacity="0.75"/>
+    <text x="512" y="315" font-size="88" text-anchor="middle" fill="#ffffff" font-family="Tahoma, Arial, sans-serif" font-weight="bold" stroke="${accent}" stroke-width="3">${esc(text)}</text>
+    <text x="512" y="420" font-size="28" text-anchor="middle" fill="${accent}" font-family="Tahoma, Arial, sans-serif">✦ ${esc(styleName)} • ${esc(config.botName)} ✦</text>
+  </svg>`;
+  return await sharp(Buffer.from(svg)).png().toBuffer();
+}
 
 const STYLES = {
   'لوجو': t => `Professional minimalist luxury modern brand vector logo badge with text "${t}", clean design, 8k render, centered`,
@@ -51,14 +76,21 @@ const createCommand = (styleName, promptBuilder) => ({
     await reply(`⏳ جاري تصميم وتوليد الشعار بنمط *[ ${styleName} ]*، انتظر لحظات...`);
 
     try {
-      const prompt = promptBuilder(q);
-      const seed = Math.floor(Math.random() * 1000000);
-      const imgUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=600&nologo=true&seed=${seed}`;
-      const { buffer } = await getBuffer(imgUrl, 25 * 1024 * 1024);
+      let buffer;
+      let engineName = 'HD AI Generator';
+      try {
+        const prompt = promptBuilder(q);
+        const seed = Math.floor(Math.random() * 1000000);
+        const imgUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=600&nologo=true&seed=${seed}`;
+        ({ buffer } = await getBuffer(imgUrl, 25 * 1024 * 1024));
+      } catch {
+        buffer = await renderFallbackLogoPng(q, styleName);
+        engineName = 'Quantum SVG Studio';
+      }
 
       await send({
         image: buffer,
-        caption: `╭━━━〔 🎨 *تصميم شعار ${styleName}* 〕━━━╮\n│\n│ 🏷️ النص: *${q}*\n│ ✨ النمط: *${styleName}*\n│ ⚡ المحرك: HD AI Generator\n│ 👑 البوت: *${config.botName}*\n│\n╰━━━━━━━━━━━━━━━━━━━━━━╯`,
+        caption: `╭━━━〔 🎨 *تصميم شعار ${styleName}* 〕━━━╮\n│\n│ 🏷️ النص: *${q}*\n│ ✨ النمط: *${styleName}*\n│ ⚡ المحرك: ${engineName}\n│ 👑 البوت: *${config.botName}*\n│\n╰━━━━━━━━━━━━━━━━━━━━━━╯`,
       });
       await react('✨');
     } catch (e) {

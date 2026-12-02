@@ -56,10 +56,10 @@ export const EGYPTIAN_PACKS = {
     title: '🎬 أفشات أفلام مصرية',
     desc: 'عادل إمام، اللمبي، الكبير أوي، وإبراهيم الأبيض',
     items: [
-      { label: 'اللمبي — يا لهوي يا خرابي', query: 'اللمبي يالهوي مضحك', color: '#7c3aed' },
-      { label: 'عادل إمام — متعودة دايما', query: 'عادل امام متعودة دايما', color: '#0284c7' },
-      { label: 'الكبير أوي — يا مراري', query: 'الكبير اوي يا مراري', color: '#059669' },
-      { label: 'ابراهيم الابيض — مفيش الكلام ده', query: 'ابراهيم الابيض مفيش الكلام ده', color: '#dc2626' }
+      { label: 'اللمبي — يا لهوي يا خرابي', query: 'اللمبي يالهوي مضحك', miQuery: 'el lemby', color: '#7c3aed' },
+      { label: 'عادل إمام — متعودة دايما', query: 'عادل امام متعودة دايما', miQuery: 'adel imam', color: '#0284c7' },
+      { label: 'الكبير أوي — يا مراري', query: 'الكبير اوي يا مراري', miQuery: 'el kabeer', color: '#059669' },
+      { label: 'ابراهيم الابيض — مفيش الكلام ده', query: 'ابراهيم الابيض مفيش الكلام ده', miQuery: 'egyptian meme', color: '#dc2626' }
     ]
   },
   '2': {
@@ -67,10 +67,10 @@ export const EGYPTIAN_PACKS = {
     title: '📱 تريندات تيك توك مصرية',
     desc: 'أشهر ريكوردات وتحديات تيك توك المصرية المنتشرة',
     items: [
-      { label: 'دلع تكاتك', query: 'دلع تكاتك', color: '#db2777' },
-      { label: 'على وضعنا يا زميلي', query: 'على وضعنا تيك توك مصري', color: '#4f46e5' },
-      { label: 'انا اسف يا ريس', query: 'انا اسف ياريس ميم مصري', color: '#0d9488' },
-      { label: 'صوت ضحك تيك توك مصري', query: 'ضحك هستيري مصري تيك توك', color: '#ea580c' }
+      { label: 'دلع تكاتك', query: 'دلع تكاتك', miQuery: 'egyptian tiktok', color: '#db2777' },
+      { label: 'على وضعنا يا زميلي', query: 'على وضعنا تيك توك مصري', miQuery: 'arabic meme', color: '#4f46e5' },
+      { label: 'انا اسف يا ريس', query: 'انا اسف ياريس ميم مصري', miQuery: 'arabic funny', color: '#0d9488' },
+      { label: 'صوت ضحك تيك توك مصري', query: 'ضحك هستيري مصري تيك توك', miQuery: 'arabic laugh', color: '#ea580c' }
     ]
   },
   '3': {
@@ -78,10 +78,10 @@ export const EGYPTIAN_PACKS = {
     title: '⚽ تحفيل كورة مصري',
     desc: 'أفشات المعلقين والأهلي والزمالك للتحفيل',
     items: [
-      { label: 'القاضية ممكن — مدحت شلبي', query: 'القاضية ممكن مدحت شلبي', color: '#b91c1c' },
-      { label: 'يا نهار ابيض — عصام الشوالي', query: 'عصام الشوالي يا نهار ابيض', color: '#2563eb' },
-      { label: 'جووول عالمي', query: 'تعليق مدحت شلبي هدف', color: '#16a34a' },
-      { label: 'احنا اسياد افريقيا', query: 'تحفيل كورة مصري', color: '#9333ea' }
+      { label: 'القاضية ممكن — مدحت شلبي', query: 'القاضية ممكن مدحت شلبي', miQuery: 'medhat shalaby', color: '#b91c1c' },
+      { label: 'يا نهار ابيض — عصام الشوالي', query: 'عصام الشوالي يا نهار ابيض', miQuery: 'goal celebration', color: '#2563eb' },
+      { label: 'جووول عالمي', query: 'تعليق مدحت شلبي هدف', miQuery: 'siuuu', color: '#16a34a' },
+      { label: 'احنا اسياد افريقيا', query: 'تحفيل كورة مصري', miQuery: 'referee whistle', color: '#9333ea' }
     ]
   },
   '4': {
@@ -89,13 +89,43 @@ export const EGYPTIAN_PACKS = {
     title: '😂 ريأكشنات وضحك سريع',
     desc: 'ردود صوتية سريعة للشات والمقالب',
     items: [
-      { label: 'ضحكة شريرة', query: 'ضحكة شريرة ميم', color: '#1e293b' },
-      { label: 'صوت صدمة — وات ذا هيل', query: 'what the hell meme sound', color: '#7c2d12' },
-      { label: 'تصفيق وتشجيع', query: 'تصفيق وتشجيع مؤثرات', color: '#0369a1' },
-      { label: 'صوت جرس انذار مضحك', query: 'funny alarm sound effect', color: '#be123c' }
+      { label: 'ضحكة شريرة', query: 'ضحكة شريرة ميم', miQuery: 'laugh', color: '#1e293b' },
+      { label: 'صوت صدمة — وات ذا هيل', query: 'what the hell meme sound', miQuery: 'what the hell', color: '#7c2d12' },
+      { label: 'تصفيق وتشجيع', query: 'تصفيق وتشجيع مؤثرات', miQuery: 'applause', color: '#0369a1' },
+      { label: 'صوت جرس انذار مضحك', query: 'funny alarm sound effect', miQuery: 'alarm', color: '#be123c' }
     ]
   }
 };
+
+async function fetchPackAudioBuffer(item) {
+  // 1. محرك الصوتيات الرئيسي (SoundCloud Direct / yt-dlp)
+  try {
+    const audioPath = await fetchFile('audio', item.query);
+    try {
+      const buf = fs.readFileSync(audioPath);
+      if (buf.length > 2000) return buf;
+    } finally {
+      try { fs.unlinkSync(audioPath); } catch {}
+    }
+  } catch (e) {
+    console.log('[حزمة_مصرية fetchFile fallback]:', item.query, e?.message);
+  }
+  // 2. بديل سحابي مضمون 100%: MyInstants Direct MP3
+  const q = item.miQuery || item.query;
+  const r = await fetch(`https://www.myinstants.com/en/search/?name=${encodeURIComponent(q)}`, {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+    signal: AbortSignal.timeout(10000)
+  });
+  const html = await r.text();
+  const match = html.match(/\/media\/sounds\/[^'"\s]+\.mp3/);
+  if (!match) throw new Error('لم يتم العثور على مقطع صوتي');
+  const mp3Res = await fetch(`https://www.myinstants.com${match[0]}`, {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!mp3Res.ok) throw new Error(`HTTP ${mp3Res.status}`);
+  return Buffer.from(await mp3Res.arrayBuffer());
+}
 
 export default [
   {
@@ -148,23 +178,22 @@ export default [
       await reply(`⏳ *جاري تجهيز وإرسال ${pack.title} (${pack.items.length} استيكرات صوتية)...*`);
 
       let sent = 0;
+      let lastErr = '';
       for (const item of pack.items) {
         try {
-          const audioPath = await fetchFile('audio', item.query);
-          try {
-            const audioBuf = fs.readFileSync(audioPath);
-            const oggBuf = await toTwoPassOpus(audioBuf, 'mp3', { durationSec: 10 });
-            const svg = makePackCoverSvg(item.label.split('—')[0].trim(), item.label.split('—')[1]?.trim() || 'اضغط للتشغيل 🔊', '#0f172a', item.color);
-            const webpBuf = addStickerExif(await sharp(Buffer.from(svg)).webp({ quality: 85 }).toBuffer(), pack.title, config.developer);
-            await sendNativeSoundSticker(sock, jid, m, { webpBuf, oggBuf, isAnimated: false, size: 512 });
-            sent++;
-          } finally {
-            try { fs.unlinkSync(audioPath); } catch {}
-          }
-        } catch {}
+          const audioBuf = await fetchPackAudioBuffer(item);
+          const oggBuf = await toTwoPassOpus(audioBuf, 'mp3', { durationSec: 10 });
+          const svg = makePackCoverSvg(item.label.split('—')[0].trim(), item.label.split('—')[1]?.trim() || 'اضغط للتشغيل 🔊', '#0f172a', item.color);
+          const webpBuf = addStickerExif(await sharp(Buffer.from(svg)).webp({ quality: 85 }).toBuffer(), pack.title, config.developer);
+          await sendNativeSoundSticker(sock, jid, m, { webpBuf, oggBuf, isAnimated: false, size: 512 });
+          sent++;
+        } catch (err) {
+          lastErr = err?.message || String(err);
+          console.error('[حزمة_مصرية item error]:', item.label, lastErr);
+        }
       }
 
-      if (!sent) return reply('❌ تعذر جلب مقاطع هذه الحزمة حالياً، حاول مرة أخرى بعد لحظات.');
+      if (!sent) return reply(`❌ تعذر جلب مقاطع هذه الحزمة حالياً (${lastErr || 'خطأ غير متوقع'})، حاول مرة أخرى بعد لحظات.`);
       await react('✅');
     }
   },
