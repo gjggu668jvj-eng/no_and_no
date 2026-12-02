@@ -1,23 +1,25 @@
 // ══════════════════════════════════════════════════════════════
-// 🎨 NO & NO - EGYPTIAN SOUND STICKER PACKS & CUSTOM PACKS
+// 🎨 NO & NO - 30-STICKER ANIMATED ARABIC PACKS & BUNDLE STUDIO
 // ══════════════════════════════════════════════════════════════
 
 import fs from 'fs';
 import path from 'path';
-import sharp from 'sharp';
 import { downloadMediaMessage } from '@whiskeysockets/baileys';
 import {
   addStickerExif,
   videoToAnimatedWebp,
   imageToStaticWebp,
   toTwoPassOpus,
-  sendNativeSoundSticker
+  sendNativeSoundSticker,
+  makeAnimatedStickerWebp,
+  sendStickerPackBundle
 } from '../../lib/sound_sticker.js';
 import { fetchFile } from '../downloads/download.js';
 import { isUrl, numOf } from '../../lib/utils.js';
 import config from '../../config.js';
 
 const PACKS_FILE = path.join(process.cwd(), 'database', 'sticker_packs.json');
+const MAX_PACK_STICKERS = 30;
 
 function loadPacks() {
   try {
@@ -37,68 +39,93 @@ function savePacks(data) {
   }
 }
 
-function makePackCoverSvg(title, subtitle, bg1 = '#0f172a', bg2 = '#4f46e5') {
-  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">
-    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg1}"/><stop offset="100%" stop-color="${bg2}"/></linearGradient></defs>
-    <rect width="512" height="512" rx="90" fill="url(#g)"/>
-    <rect x="24" y="24" width="464" height="464" rx="74" fill="none" stroke="#38bdf8" stroke-width="6" stroke-opacity="0.7"/>
-    <text x="256" y="195" font-size="64" text-anchor="middle" fill="#ffffff" font-family="Tahoma, Arial, sans-serif" font-weight="bold">🔊</text>
-    <text x="256" y="285" font-size="38" text-anchor="middle" fill="#ffffff" font-family="Tahoma, Arial, sans-serif" font-weight="bold">${esc(title)}</text>
-    <text x="256" y="345" font-size="24" text-anchor="middle" fill="#bae6fd" font-family="Tahoma, Arial, sans-serif">${esc(subtitle)}</text>
-    <text x="256" y="435" font-size="20" text-anchor="middle" fill="#38bdf8" font-family="Tahoma, Arial, sans-serif">NO &amp; NO • 2030</text>
-  </svg>`;
+const PACK_COLORS = ['#7c3aed', '#0284c7', '#059669', '#dc2626', '#db2777', '#4f46e5', '#0d9488', '#ea580c', '#9333ea', '#2563eb'];
+
+function buildArabicItems(rawList) {
+  return rawList.map((entry, idx) => {
+    const [title, sub] = entry.split('—').map(s => s.trim());
+    return {
+      label: entry,
+      title: title || entry,
+      subtitle: sub || 'تريند مصري 🔥',
+      query: entry.replace(/—/g, ' ').trim(),
+      color: PACK_COLORS[idx % PACK_COLORS.length]
+    };
+  });
 }
 
 export const EGYPTIAN_PACKS = {
   '1': {
     key: 'افشات_افلام',
-    title: '🎬 أفشات أفلام مصرية',
-    desc: 'عادل إمام، اللمبي، الكبير أوي، وإبراهيم الأبيض',
-    items: [
-      { label: 'اللمبي — يا لهوي يا خرابي', query: 'اللمبي يالهوي مضحك', miQuery: 'el lemby', color: '#7c3aed' },
-      { label: 'عادل إمام — متعودة دايما', query: 'عادل امام متعودة دايما', miQuery: 'adel imam', color: '#0284c7' },
-      { label: 'الكبير أوي — يا مراري', query: 'الكبير اوي يا مراري', miQuery: 'el kabeer', color: '#059669' },
-      { label: 'ابراهيم الابيض — مفيش الكلام ده', query: 'ابراهيم الابيض مفيش الكلام ده', miQuery: 'egyptian meme', color: '#dc2626' }
-    ]
+    title: '🎬 أفشات أفلام مصرية (30 استيكر)',
+    desc: 'عادل إمام، اللمبي، الكبير أوي، وإبراهيم الأبيض — متحركة وعربي 100%',
+    items: buildArabicItems([
+      'اللمبي — يا لهوي يا خرابي', 'عادل إمام — متعودة دايما', 'الكبير أوي — يا مراري',
+      'إبراهيم الأبيض — مفيش الكلام ده', 'حزلقوم — إيه ده يا عم', 'سمير غانم — يا خراشي',
+      'الناظر — عاشور عملها', 'مرجان أحمد مرجان — الحلزونة', 'فول الصين العظيم — محيي الشرقاوي',
+      'جاءنا البيان التالي — نادر سيف الدين', 'تيتة رهيبة — يا نهار أبيض', 'عسل أسود — مصر حلوة يا عم',
+      'إكس لارج — يا ساتر يارب', 'طير إنت — بهيج', 'لا تراجع ولا استسلام — حزلقوم',
+      'بوحة — الصباح يا معلم', 'الباشا تلميذ — بسيوني', 'أبو علي — يا ولا',
+      'صعيدي في الجامعة — خلف', 'اللمبي — في إيه يا عم', 'الكبير — فزاع يا فزاع',
+      'عادل إمام — أنا بخاف من الكلب', 'حسن حسني — يا ابني اسمع', 'طلعت زكريا — إيه الحلاوة دي',
+      'بيومي فؤاد — مش فاهم حاجة', 'محمد هنيدي — يا نهار إسوح', 'أحمد حلمي — كده رضا',
+      'الزعيم — الدنيا دوارة', 'سعيد صالح — مدرسة المشاغبين', 'إسماعيل ياسين — يا لهوي'
+    ])
   },
   '2': {
     key: 'تريندات_تيك',
-    title: '📱 تريندات تيك توك مصرية',
-    desc: 'أشهر ريكوردات وتحديات تيك توك المصرية المنتشرة',
-    items: [
-      { label: 'دلع تكاتك', query: 'دلع تكاتك', miQuery: 'egyptian tiktok', color: '#db2777' },
-      { label: 'على وضعنا يا زميلي', query: 'على وضعنا تيك توك مصري', miQuery: 'arabic meme', color: '#4f46e5' },
-      { label: 'انا اسف يا ريس', query: 'انا اسف ياريس ميم مصري', miQuery: 'arabic funny', color: '#0d9488' },
-      { label: 'صوت ضحك تيك توك مصري', query: 'ضحك هستيري مصري تيك توك', miQuery: 'arabic laugh', color: '#ea580c' }
-    ]
+    title: '📱 تريندات تيك توك مصرية (30 استيكر)',
+    desc: 'أشهر ريكوردات وتحديات تيك توك المصرية — متحركة وعربي 100%',
+    items: buildArabicItems([
+      'دلع تكاتك — زوقو زقة', 'على وضعنا — يا زميلي', 'أنا آسف — يا ريس',
+      'ضحك تيك توك — هستيري مصري', 'أنت معلم — وأحنا منك نتعلم', 'إيه العظمة دي — يا فنان',
+      'كده كتير — أوي يا جدعان', 'الدنيا باظت — خالص', 'استنى بس — أفهمك',
+      'مش معقول — الكلام ده', 'بص شوف — بيعمل إيه', 'يا ساتر — يا رب سترك',
+      'أحلى مسا — على الرجالة', 'فوق يا عم — اصحى للكلام', 'إنت بتقول إيه — يا راجل',
+      'تمام التمام — كله في السليم', 'ماشي يا سيدي — هنشوف', 'الروقان — على الآخر',
+      'شغل عالي — جداً يا نجم', 'مية مية — ولا فراخ الجمعية', 'يا بختك — يا عم',
+      'كلام كبار — متقربش', 'إحنا هنا — ومسيطرين', 'ثانية واحدة — راجعلك',
+      'قشطة عليك — يا معلم', 'هوبا — يلا بينا', 'سيبك من ده — وركز',
+      'يا سلام — على الإبداع', 'من الآخر — خلصت', 'كله تمام — يا فندم'
+    ])
   },
   '3': {
     key: 'كورة_وتحفيل',
-    title: '⚽ تحفيل كورة مصري',
-    desc: 'أفشات المعلقين والأهلي والزمالك للتحفيل',
-    items: [
-      { label: 'القاضية ممكن — مدحت شلبي', query: 'القاضية ممكن مدحت شلبي', miQuery: 'medhat shalaby', color: '#b91c1c' },
-      { label: 'يا نهار ابيض — عصام الشوالي', query: 'عصام الشوالي يا نهار ابيض', miQuery: 'goal celebration', color: '#2563eb' },
-      { label: 'جووول عالمي', query: 'تعليق مدحت شلبي هدف', miQuery: 'siuuu', color: '#16a34a' },
-      { label: 'احنا اسياد افريقيا', query: 'تحفيل كورة مصري', miQuery: 'referee whistle', color: '#9333ea' }
-    ]
+    title: '⚽ تحفيل كورة مصري (30 استيكر)',
+    desc: 'أفشات المعلقين والأهلي والزمالك — متحركة وعربي 100%',
+    items: buildArabicItems([
+      'القاضية ممكن — مدحت شلبي', 'يا نهار أبيض — عصام الشوالي', 'جووول عالمي — يا سلام',
+      'إحنا أسياد — أفريقيا', 'حطها في المقص — يا فنان', 'فين الخصم — مش شايفه',
+      'الكورة — جول يا حبيبي', 'أهلاوي — وأفتخر', 'زملكاوي — ملكي',
+      'التالتة شمال — بتهز جبال', 'حارس — ولا في الأحلام', 'تسلل واضح — يا حكم',
+      'ضربة جزاء — مستحقة', 'كارت أحمر — بره', 'هاتريك — تاريخي',
+      'دوري الأبطال — في الجزيرة', 'تحفيل رسمي — على الجروب', 'الماتش خلص — مبروك',
+      'ريمونتادا — ولا أروع', 'صاروخ — أرض جو', 'تيكي تاكا — مصرية',
+      'كابتن مصر — الأسطورة', 'الجمهور — مولعها', 'صفارة النهاية — انتصرنا',
+      'فرحة الفوز — ملهاش مثيل', 'دفاع حديدي — ممنوع المرور', 'تمريرة سحرية — يا لعيب',
+      'كأس البطولة — بتاعنا', 'ملعب النار — ولع', 'يلا — على العالمية'
+    ])
   },
   '4': {
     key: 'ريأكشنات_ضحك',
-    title: '😂 ريأكشنات وضحك سريع',
-    desc: 'ردود صوتية سريعة للشات والمقالب',
-    items: [
-      { label: 'ضحكة شريرة', query: 'ضحكة شريرة ميم', miQuery: 'laugh', color: '#1e293b' },
-      { label: 'صوت صدمة — وات ذا هيل', query: 'what the hell meme sound', miQuery: 'what the hell', color: '#7c2d12' },
-      { label: 'تصفيق وتشجيع', query: 'تصفيق وتشجيع مؤثرات', miQuery: 'applause', color: '#0369a1' },
-      { label: 'صوت جرس انذار مضحك', query: 'funny alarm sound effect', miQuery: 'alarm', color: '#be123c' }
-    ]
+    title: '😂 ريأكشنات وضحك مصري (30 استيكر)',
+    desc: 'ردود وريأكشنات عربية متحركة ومضحكة للشات',
+    items: buildArabicItems([
+      'ضحكة شريرة — هههههه', 'يا صدمتي — فيكم', 'تصفيق حار — برافو',
+      'جرس إنذار — خطر', 'مش قادر — من الضحك', 'حصل خير — ولا يهمك',
+      'إيه ده — بجد ولا هزار', 'أنا بره — الليلة دي', 'اسكت خالص — متتكلمش',
+      'يا لهوي — الحقونا', 'عين الحسود — فيها عود', 'بصراحة — عندك حق',
+      'كفك — يا صاحبي', 'صباح الفل — والياسمين', 'تصبحوا — على خير',
+      'مين اللي قال — كده', 'أنا جيت — وسعولي', 'سلام عليكم — يا رجالة',
+      'مع السلامة — يا غالي', 'نورت الجروب — يا نجم', 'فكرة عبقرية — جداً',
+      'مفيش فايدة — خلاص', 'ربنا يهديك — يا عم', 'دمك خفيف — أوي',
+      'حبيبي يا غالي — تسلم', 'أحلى تحية — للجميع', 'مفاجأة — غير متوقعة',
+      'صمت تام — هدوء', 'استغفر الله — العظيم', 'الحمد لله — دائماً'
+    ])
   }
 };
 
-async function fetchPackAudioBuffer(item) {
-  // 1. محرك الصوتيات الرئيسي (SoundCloud Direct / yt-dlp)
+async function fetchArabicSoundBuffer(item) {
   try {
     const audioPath = await fetchFile('audio', item.query);
     try {
@@ -108,23 +135,9 @@ async function fetchPackAudioBuffer(item) {
       try { fs.unlinkSync(audioPath); } catch {}
     }
   } catch (e) {
-    console.log('[حزمة_مصرية fetchFile fallback]:', item.query, e?.message);
+    console.log('[حزمة_مصرية صوت]:', item.query, e?.message);
   }
-  // 2. بديل سحابي مضمون 100%: MyInstants Direct MP3
-  const q = item.miQuery || item.query;
-  const r = await fetch(`https://www.myinstants.com/en/search/?name=${encodeURIComponent(q)}`, {
-    headers: { 'User-Agent': 'Mozilla/5.0' },
-    signal: AbortSignal.timeout(10000)
-  });
-  const html = await r.text();
-  const match = html.match(/\/media\/sounds\/[^'"\s]+\.mp3/);
-  if (!match) throw new Error('لم يتم العثور على مقطع صوتي');
-  const mp3Res = await fetch(`https://www.myinstants.com${match[0]}`, {
-    headers: { 'User-Agent': 'Mozilla/5.0' },
-    signal: AbortSignal.timeout(15000)
-  });
-  if (!mp3Res.ok) throw new Error(`HTTP ${mp3Res.status}`);
-  return Buffer.from(await mp3Res.arrayBuffer());
+  throw new Error('تعذر جلب الصوت العربي');
 }
 
 export default [
@@ -138,9 +151,9 @@ export default [
         return reply('💡 *طريقة استخدام .تيك_ستيكر:*\nأرسل رابط تيك توك أو اسم مقطع مشهور:\nمثال: `.تيك_ستيكر https://vt.tiktok.com/...`');
       }
       await react('⏳');
-      await reply('🎬 *جاري سحب فيديو تيك توك وتحويله إلى Sound Sticker أصلي...* 🔊');
+      await reply('🎬 *جاري سحب فيديو تيك توك وتحويله إلى Sound Sticker أصلي متحرك...* 🔊');
       try {
-        const q = isUrl(text.trim()) ? text.trim() : `${text.trim()} tiktok`;
+        const q = isUrl(text.trim()) ? text.trim() : `${text.trim()} تيك توك مصري`;
         const filePath = await fetchFile('video', q);
         try {
           const videoBuf = fs.readFileSync(filePath);
@@ -161,47 +174,66 @@ export default [
   {
     name: 'حزمة_مصرية',
     aliases: ['حزمة_صوتية', 'حزم_مصرية', 'egy_pack'],
-    desc: 'إرسال حزم استيكرات صوتية مصرية جاهزة (أفشات أفلام، تريندات تيك توك، كورة، وريأكشنات)',
-    usage: ['.حزمة_مصرية [1-4 أو اسم القسم مثل: تريندات_تيك]'],
+    desc: 'إرسال حزمة من 30 استيكر عربي متحرك مجمّعة في حزمة واحدة (أو مع صوت عربي)',
+    usage: ['.حزمة_مصرية [1-4] | .حزمة_مصرية [1-4] صوت'],
     async run({ sock, jid, m, text, reply, react }) {
-      const q = (text || '').trim().toLowerCase();
+      const wantSound = /\bصوت\b/.test(text || '');
+      const q = (text || '').replace(/\bصوت\b/g, '').trim().toLowerCase();
       const pack = EGYPTIAN_PACKS[q] || Object.values(EGYPTIAN_PACKS).find(p => p.key === q || p.title.includes(q));
 
       if (!q || !pack) {
         const list = Object.entries(EGYPTIAN_PACKS)
-          .map(([num, p]) => `│ *[${num}]* ${p.title}\n│    ↳ ${p.desc} (\`.حزمة_مصرية ${num}\`)`)
+          .map(([num, p]) => `│ *[${num}]* ${p.title}\n│    ↳ ${p.desc}\n│    ↳ مجمّعة: \`.حزمة_مصرية ${num}\` | بصوت عربي: \`.حزمة_مصرية ${num} صوت\``)
           .join('\n│\n');
-        return reply(`╭━━━〔 🇪🇬 *حزم الاستيكرات الصوتية المصرية* 〕━━━╮\n│\n${list}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
+        return reply(`╭━━━〔 🇪🇬 *حزم الاستيكرات المصرية المتحركة (30 استيكر)* 〕━━━╮\n│\n${list}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
       }
 
-      await react('🔊');
-      await reply(`⏳ *جاري تجهيز وإرسال ${pack.title} (${pack.items.length} استيكرات صوتية)...*`);
+      await react('🎨');
 
-      let sent = 0;
-      let lastErr = '';
-      for (const item of pack.items) {
-        try {
-          const audioBuf = await fetchPackAudioBuffer(item);
-          const oggBuf = await toTwoPassOpus(audioBuf, 'mp3', { durationSec: 10 });
-          const svg = makePackCoverSvg(item.label.split('—')[0].trim(), item.label.split('—')[1]?.trim() || 'اضغط للتشغيل 🔊', '#0f172a', item.color);
-          const webpBuf = addStickerExif(await sharp(Buffer.from(svg)).webp({ quality: 85 }).toBuffer(), pack.title, config.developer);
-          await sendNativeSoundSticker(sock, jid, m, { webpBuf, oggBuf, isAnimated: false, size: 512 });
-          sent++;
-        } catch (err) {
-          lastErr = err?.message || String(err);
-          console.error('[حزمة_مصرية item error]:', item.label, lastErr);
+      if (wantSound) {
+        await reply(`⏳ *جاري تجهيز استيكرات متحركة بصوت عربي من ${pack.title}...* 🔊`);
+        let sent = 0;
+        for (const item of pack.items.slice(0, 6)) {
+          try {
+            const audioBuf = await fetchArabicSoundBuffer(item);
+            const oggBuf = await toTwoPassOpus(audioBuf, 'mp3', { durationSec: 10 });
+            const webpBuf = await makeAnimatedStickerWebp(item.title, item.subtitle, item.color, { pack: pack.title, author: config.developer });
+            await sendNativeSoundSticker(sock, jid, m, { webpBuf, oggBuf, isAnimated: true, size: 256 });
+            sent++;
+          } catch {}
         }
+        if (!sent) return reply('❌ تعذر جلب المقاطع الصوتية العربية حالياً، جرب إرسال الحزمة المجمّعة: `.حزمة_مصرية ' + q + '`');
+        await react('✅');
+        return;
       }
 
-      if (!sent) return reply(`❌ تعذر جلب مقاطع هذه الحزمة حالياً (${lastErr || 'خطأ غير متوقع'})، حاول مرة أخرى بعد لحظات.`);
-      await react('✅');
+      await reply(`⏳ *جاري صناعة حزمة "${pack.title}" (30 استيكر متحرك) وتجميعها في حزمة واحدة...* 📦`);
+      try {
+        const stickers = [];
+        for (const item of pack.items.slice(0, MAX_PACK_STICKERS)) {
+          const webpBuf = await makeAnimatedStickerWebp(item.title, item.subtitle, item.color, { pack: pack.title, author: config.developer });
+          stickers.push({ buffer: webpBuf, isAnimated: true, emojis: ['🇪🇬', '😂', '🔥'] });
+        }
+        const res = await sendStickerPackBundle(sock, jid, m, {
+          name: pack.title,
+          publisher: config.developer || 'NO & NO',
+          description: pack.desc,
+          stickers
+        });
+        await react('✅');
+        if (res.bundled) {
+          return reply(`✅ *تم إرسال "${pack.title}" (${res.count} استيكر متحرك) في حزمة واحدة!* افتحها وأضف الـ 30 استيكر بضغطة واحدة 🎉`);
+        }
+      } catch (e) {
+        return reply(`❌ تعذر إنشاء الحزمة: ${e.message}`);
+      }
     }
   },
 
   {
     name: 'انشاء_حزمة',
     aliases: ['انشاء_حزمه', 'create_pack'],
-    desc: 'إنشاء حزمة استيكرات خاصة بك (تدعم الاستيكرات العادية والصوتية)',
+    desc: 'إنشاء حزمة استيكرات خاصة بك (تتسع حتى 30 استيكر وتُرسل كحزمة واحدة)',
     usage: ['.انشاء_حزمة <اسم الحزمة>'],
     async run({ text, sender, pushName, reply }) {
       const name = (text || '').trim();
@@ -212,21 +244,16 @@ export default [
       if (dbPacks.users[uid][name]) {
         return reply(`⚠️ لديك حزمة بنفس الاسم *${name}* بالفعل! استخدم \`.اضف_للحزمة ${name}\` لإضافة استيكرات إليها.`);
       }
-      dbPacks.users[uid][name] = {
-        name,
-        author: pushName || uid,
-        createdAt: Date.now(),
-        items: []
-      };
+      dbPacks.users[uid][name] = { name, author: pushName || uid, createdAt: Date.now(), items: [] };
       savePacks(dbPacks);
-      return reply(`✅ *تم إنشاء حزمة "${name}" بنجاح!*\n\n📌 الآن رد على أي صورة أو فيديو أو استيكر (حتى لو بصوت) واكتب:\n\`.اضف_للحزمة ${name}\``);
+      return reply(`✅ *تم إنشاء حزمة "${name}" بنجاح (السعة: 30 استيكر)!*\n\n📌 رد على أي صورة أو فيديو أو استيكر واكتب:\n\`.اضف_للحزمة ${name}\``);
     }
   },
 
   {
     name: 'اضف_للحزمة',
     aliases: ['اضف_حزمة', 'add_pack'],
-    desc: 'إضافة صورة أو فيديو أو استيكر صوتي إلى حزمتك بالرد على الرسالة',
+    desc: 'إضافة صورة أو فيديو متحرك أو استيكر صوتي إلى حزمتك (حتى 30 استيكر)',
     usage: ['رد على صورة/فيديو/استيكر واكتب: .اضف_للحزمة <اسم الحزمة>'],
     async run({ text, sender, pushName, getMedia, quoted, reply, react }) {
       const name = (text || '').trim();
@@ -238,8 +265,8 @@ export default [
       if (!dbPacks.users[uid][name]) {
         dbPacks.users[uid][name] = { name, author: pushName || uid, createdAt: Date.now(), items: [] };
       }
-      if (dbPacks.users[uid][name].items.length >= 20) {
-        return reply('⚠️ الحد الأقصى للحزمة الواحدة هو 20 استيكر للحفاظ على سرعة السيرفر.');
+      if (dbPacks.users[uid][name].items.length >= MAX_PACK_STICKERS) {
+        return reply(`⚠️ وصلت للحد الأقصى للحزمة الواحدة (${MAX_PACK_STICKERS} استيكر)! أنشئ حزمة جديدة بـ \`.انشاء_حزمة\`.`);
       }
 
       await react('⏳');
@@ -262,10 +289,9 @@ export default [
         webpBuf = await imageToStaticWebp(media.buffer, { pack: name, author: pushName || config.developer });
       } else if (media?.type === 'stickerMessage') {
         webpBuf = addStickerExif(media.buffer, name, pushName || config.developer);
+        isAnimated = Boolean(quoted?.message?.stickerMessage?.isAnimated);
         if (qAudioMsg) {
-          try {
-            oggBuf = await downloadMediaMessage({ message: { audioMessage: qAudioMsg } }, 'buffer', {});
-          } catch {}
+          try { oggBuf = await downloadMediaMessage({ message: { audioMessage: qAudioMsg } }, 'buffer', {}); } catch {}
         }
       } else {
         return reply('↩️ رد على صورة أو فيديو أو استيكر لإضافته إلى الحزمة!');
@@ -279,28 +305,29 @@ export default [
       });
       savePacks(dbPacks);
       await react('✅');
-      return reply(`✅ *تمت إضافة الاستيكر ${oggBuf ? '(الصوتي 🔊)' : ''} إلى حزمة "${name}"!*\n📦 إجمالي الاستيكرات بالحزمة: *${dbPacks.users[uid][name].items.length}*`);
+      return reply(`✅ *تمت إضافة الاستيكر ${oggBuf ? '(الصوتي 🔊)' : isAnimated ? '(المتحرك 🎬)' : ''} إلى حزمة "${name}"!*\n📦 الإجمالي الآن: *${dbPacks.users[uid][name].items.length} / ${MAX_PACK_STICKERS}*`);
     }
   },
 
   {
     name: 'حزمتي',
-    aliases: ['حزمي', 'عرض_حزمة', 'my_packs'],
-    desc: 'عرض حزمك الخاصة أو إرسال استيكرات حزمة معينة فوراً',
-    usage: ['.حزمتي [اسم الحزمة]'],
+    aliases: ['حزمي', 'عرض_حزمة', 'my_packs', 'تصدير_حزمة'],
+    desc: 'عرض حزمك أو إرسال أي حزمة مجمّعة في حزمة ملصقات واحدة',
+    usage: ['.حزمتي [اسم الحزمة] | .حزمتي <الاسم> صوت'],
     async run({ sock, jid, m, text, sender, reply, react }) {
       const dbPacks = loadPacks();
       const uid = numOf(sender);
       const myPacks = dbPacks.users[uid] || {};
       const names = Object.keys(myPacks);
-      const q = (text || '').trim();
+      const wantSound = /\bصوت\b/.test(text || '');
+      const q = (text || '').replace(/\bصوت\b/g, '').trim();
 
       if (!q) {
         if (!names.length) {
           return reply('📦 ليس لديك حزم بعد!\nأنشئ أول حزمة لك بالأمر:\n`.انشاء_حزمة حزمتي_الاولى`');
         }
-        const lines = names.map((n, i) => `│ ${i + 1}. *${n}* (${myPacks[n].items.length} استيكر)`).join('\n');
-        return reply(`╭━━━〔 📦 *حزم الاستيكرات الخاصة بك* 〕━━━╮\n│\n${lines}\n│\n│ 💡 لإرسال حزمة اكتب: \`.حزمتي <الاسم>\`\n│ 💡 لنشرها للجميع: \`.حزم_الجروب نشر <الاسم>\`\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
+        const lines = names.map((n, i) => `│ ${i + 1}. *${n}* (${myPacks[n].items.length}/${MAX_PACK_STICKERS} استيكر)`).join('\n');
+        return reply(`╭━━━〔 📦 *حزم الاستيكرات الخاصة بك* 〕━━━╮\n│\n${lines}\n│\n│ 💡 لإرسال حزمة مجمّعة: \`.حزمتي <الاسم>\`\n│ 💡 لإرسالها بالصوت: \`.حزمتي <الاسم> صوت\`\n│ 💡 لحذف حزمة: \`.حذف_حزمة <الاسم>\`\n│ 💡 لتغيير الاسم: \`.تغيير_اسم_الحزمة القديم | الجديد\`\n│ 💡 لدمج حزمتين: \`.دمج_حزم حزمة1 + حزمة2\`\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
       }
 
       const pack = myPacks[q];
@@ -308,13 +335,22 @@ export default [
       if (!pack.items.length) return reply(`⚠️ الحزمة "${q}" فارغة! أضف إليها استيكرات بـ \`.اضف_للحزمة ${q}\`.`);
 
       await react('📦');
-      await reply(`📦 *جاري إرسال حزمة "${q}" (${pack.items.length} استيكر)...*`);
-      for (const it of pack.items) {
-        await sendNativeSoundSticker(sock, jid, m, {
-          webpBuf: Buffer.from(it.webp, 'base64'),
-          oggBuf: it.ogg ? Buffer.from(it.ogg, 'base64') : null,
-          isAnimated: !!it.isAnimated,
-          size: it.size || 512
+      if (wantSound) {
+        for (const it of pack.items) {
+          await sendNativeSoundSticker(sock, jid, m, {
+            webpBuf: Buffer.from(it.webp, 'base64'),
+            oggBuf: it.ogg ? Buffer.from(it.ogg, 'base64') : null,
+            isAnimated: !!it.isAnimated,
+            size: it.size || 512
+          });
+        }
+      } else {
+        const stickers = pack.items.map(it => ({ buffer: Buffer.from(it.webp, 'base64'), isAnimated: !!it.isAnimated }));
+        await sendStickerPackBundle(sock, jid, m, {
+          name: pack.name,
+          publisher: pack.author || config.developer,
+          description: `حزمة ${pack.name} (${pack.items.length} استيكر)`,
+          stickers
         });
       }
       await react('✅');
@@ -339,31 +375,108 @@ export default [
         }
         dbPacks.public[packName] = mine;
         savePacks(dbPacks);
-        return reply(`🌐 *تم نشر حزمة "${packName}" في مكتبة الحزم العامة بنجاح!* يمكن للجميع استخدامها عبر \`.حزم_الجروب ${packName}\``);
+        return reply(`🌐 *تم نشر حزمة "${packName}" في مكتبة الحزم العامة بنجاح!* يمكن للجميع تحميلها مجمّعة عبر \`.حزم_الجروب ${packName}\``);
       }
 
       const q = (text || '').trim();
       const pubNames = Object.keys(dbPacks.public);
       if (!q) {
         if (!pubNames.length) {
-          return reply('🌐 مكتبة الحزم العامة فارغة حالياً!\nانشر حزمتك الخاصة بالأمر: `.حزم_الجروب نشر <اسم الحزمة>`\nأو جرب الحزم المصرية الجاهزة: `.حزمة_مصرية`');
+          return reply('🌐 مكتبة الحزم العامة فارغة حالياً!\nانشر حزمتك الخاصة بالأمر: `.حزم_الجروب نشر <اسم الحزمة>`\nأو جرب الحزم المصرية المتحركة: `.حزمة_مصرية`');
         }
         const lines = pubNames.map((n, i) => `│ ${i + 1}. *${n}* — بواسطة ${dbPacks.public[n].author} (${dbPacks.public[n].items.length} استيكر)`).join('\n');
-        return reply(`╭━━━〔 🌐 *مكتبة حزم المجتمع* 〕━━━╮\n│\n${lines}\n│\n│ 💡 لتحميل حزمة اكتب: \`.حزم_الجروب <الاسم>\`\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
+        return reply(`╭━━━〔 🌐 *مكتبة حزم المجتمع* 〕━━━╮\n│\n${lines}\n│\n│ 💡 لتحميل حزمة مجمّعة اكتب: \`.حزم_الجروب <الاسم>\`\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
       }
 
       const pubPack = dbPacks.public[q];
       if (!pubPack) return reply(`❌ لا توجد حزمة منشورة باسم "${q}".`);
       await react('📦');
-      for (const it of pubPack.items) {
-        await sendNativeSoundSticker(sock, jid, m, {
-          webpBuf: Buffer.from(it.webp, 'base64'),
-          oggBuf: it.ogg ? Buffer.from(it.ogg, 'base64') : null,
-          isAnimated: !!it.isAnimated,
-          size: it.size || 512
-        });
-      }
+      const stickers = pubPack.items.map(it => ({ buffer: Buffer.from(it.webp, 'base64'), isAnimated: !!it.isAnimated }));
+      await sendStickerPackBundle(sock, jid, m, {
+        name: pubPack.name,
+        publisher: pubPack.author || config.developer,
+        description: `حزمة مجتمع NO & NO`,
+        stickers
+      });
       await react('✅');
+    }
+  },
+
+  {
+    name: 'حذف_من_الحزمة',
+    aliases: ['ازالة_من_الحزمة'],
+    desc: 'حذف استيكر محدد برقمه من حزمتك الخاصة',
+    usage: ['.حذف_من_الحزمة <اسم الحزمة> <رقم الاستيكر>'],
+    async run({ args, sender, reply }) {
+      if (args.length < 2) return reply('💡 مثال: `.حذف_من_الحزمة حزمتي 3`');
+      const idx = parseInt(args[args.length - 1], 10);
+      const name = args.slice(0, -1).join(' ').trim();
+      const dbPacks = loadPacks();
+      const uid = numOf(sender);
+      const pack = dbPacks.users[uid]?.[name];
+      if (!pack) return reply(`❌ لا توجد حزمة باسم "${name}".`);
+      if (isNaN(idx) || idx < 1 || idx > pack.items.length) return reply(`❌ أدخل رقم استيكر صحيح من 1 إلى ${pack.items.length}.`);
+      pack.items.splice(idx - 1, 1);
+      savePacks(dbPacks);
+      return reply(`🗑️ تم حذف الاستيكر رقم (${idx}) من حزمة "${name}". المتبقي: *${pack.items.length}* استيكر.`);
+    }
+  },
+
+  {
+    name: 'حذف_حزمة',
+    aliases: ['مسح_حزمة'],
+    desc: 'حذف حزمة استيكرات كاملة من حسابك',
+    usage: ['.حذف_حزمة <اسم الحزمة>'],
+    async run({ text, sender, reply }) {
+      const name = (text || '').trim();
+      if (!name) return reply('💡 اكتب اسم الحزمة المراد حذفها: `.حذف_حزمة حزمتي`');
+      const dbPacks = loadPacks();
+      const uid = numOf(sender);
+      if (!dbPacks.users[uid]?.[name]) return reply(`❌ لا توجد حزمة باسم "${name}".`);
+      delete dbPacks.users[uid][name];
+      savePacks(dbPacks);
+      return reply(`🗑️ تم حذف الحزمة "${name}" بالكامل بنجاح.`);
+    }
+  },
+
+  {
+    name: 'تغيير_اسم_الحزمة',
+    aliases: ['اعادة_تسمية_حزمة'],
+    desc: 'تغيير اسم أي حزمة استيكرات خاصة بك',
+    usage: ['.تغيير_اسم_الحزمة الاسم_القديم | الاسم_الجديد'],
+    async run({ text, sender, reply }) {
+      const parts = (text || '').split('|').map(s => s.trim()).filter(Boolean);
+      if (parts.length < 2) return reply('💡 اكتب الاسم القديم ثم الجديد مفصولين بـ `|`:\n`.تغيير_اسم_الحزمة حزمتي | حزمة الصحاب`');
+      const [oldName, newName] = parts;
+      const dbPacks = loadPacks();
+      const uid = numOf(sender);
+      if (!dbPacks.users[uid]?.[oldName]) return reply(`❌ لا توجد حزمة باسم "${oldName}".`);
+      dbPacks.users[uid][newName] = { ...dbPacks.users[uid][oldName], name: newName };
+      delete dbPacks.users[uid][oldName];
+      savePacks(dbPacks);
+      return reply(`✅ تم تغيير اسم الحزمة من *"${oldName}"* إلى *"${newName}"* بنجاح!`);
+    }
+  },
+
+  {
+    name: 'دمج_حزم',
+    aliases: ['دمج_الحزم'],
+    desc: 'دمج حزمتين من حزمك في حزمة واحدة (بحد أقصى 30 استيكر)',
+    usage: ['.دمج_حزم حزمة1 + حزمة2'],
+    async run({ text, sender, pushName, reply }) {
+      const parts = (text || '').split('+').map(s => s.trim()).filter(Boolean);
+      if (parts.length < 2) return reply('💡 مثال: `.دمج_حزم حزمة1 + حزمة2`');
+      const [p1, p2] = parts;
+      const dbPacks = loadPacks();
+      const uid = numOf(sender);
+      const pack1 = dbPacks.users[uid]?.[p1];
+      const pack2 = dbPacks.users[uid]?.[p2];
+      if (!pack1 || !pack2) return reply('❌ تأكد من وجود الحزمتين في حسابك أولاً.');
+      const mergedName = `${p1}_${p2}`.slice(0, 28);
+      const combined = [...pack1.items, ...pack2.items].slice(0, MAX_PACK_STICKERS);
+      dbPacks.users[uid][mergedName] = { name: mergedName, author: pushName || uid, createdAt: Date.now(), items: combined };
+      savePacks(dbPacks);
+      return reply(`✅ *تم دمج الحزمتين في "${mergedName}" (${combined.length} استيكر)!*\n💡 لإرسالها مجمّعة: \`.حزمتي ${mergedName}\``);
     }
   }
 ];

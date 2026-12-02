@@ -14,6 +14,41 @@ const TARGET = path.resolve(
   'index.js'
 );
 
+const DEFAULTS_TARGET = path.resolve(
+  __dirname,
+  '..',
+  'node_modules',
+  '@whiskeysockets',
+  'baileys',
+  'lib',
+  'Defaults',
+  'index.js'
+);
+
+function patchDefaultsStickerPack() {
+  if (!fs.existsSync(DEFAULTS_TARGET)) return;
+  let def = fs.readFileSync(DEFAULTS_TARGET, 'utf8').replace(/\r\n/g, '\n');
+  let changed = false;
+  if (!def.includes("'sticker-pack': '/mms/sticker-pack'")) {
+    def = def.replace(
+      "    sticker: '/mms/image',\n",
+      "    sticker: '/mms/image',\n    'sticker-pack': '/mms/sticker-pack',\n"
+    );
+    changed = true;
+  }
+  if (!def.includes("'sticker-pack': 'Sticker Pack'")) {
+    def = def.replace(
+      "    sticker: 'Image',\n",
+      "    sticker: 'Image',\n    'sticker-pack': 'Sticker Pack',\n"
+    );
+    changed = true;
+  }
+  if (changed) {
+    fs.writeFileSync(DEFAULTS_TARGET, def, 'utf8');
+    console.log('[patch] Patched Baileys Defaults with sticker-pack media mapping.');
+  }
+}
+
 const MESSAGE_EDITS = [
   {
     name: 'Message.prototype.audioStickerMessage',
@@ -205,6 +240,7 @@ function verifyRoundTrip() {
 }
 
 function main() {
+  patchDefaultsStickerPack();
   if (!fs.existsSync(TARGET)) {
     console.warn('[patch] Baileys WAProto not found, skipping.');
     return;
