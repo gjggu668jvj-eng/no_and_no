@@ -292,7 +292,7 @@ export async function fetchFile(kind, query) {
       const inv = await fetchFromInvidious(query, kind);
       if (inv?.filePath && fs.existsSync(inv.filePath)) return inv.filePath;
     } catch {}
-    throw new Error('تعذر تحميل الأغنية حالياً. يرجى تجربة اسم آخر أو إرسال رابط مباشر.');
+    throw new Error('تعذر تحميل المقطع حالياً. يرجى تجربة اسم آخر أو إرسال رابط مباشر.');
   }
 }
 

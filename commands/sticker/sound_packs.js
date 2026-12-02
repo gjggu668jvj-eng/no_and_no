@@ -174,58 +174,90 @@ export default [
   {
     name: 'حزمة_مصرية',
     aliases: ['حزمة_صوتية', 'حزم_مصرية', 'egy_pack'],
-    desc: 'إرسال حزمة من 30 استيكر عربي متحرك مجمّعة في حزمة واحدة (أو مع صوت عربي)',
-    usage: ['.حزمة_مصرية [1-4] | .حزمة_مصرية [1-4] صوت'],
+    desc: 'إرسال استيكرات فيديوهات مصرية متحركة بصوتها الحقيقي (أو حزمة مجمّعة من 30 استيكر)',
+    usage: ['.حزمة_مصرية [1-4] | .حزمة_مصرية [1-4] 30 | .حزمة_مصرية [1-4] حزمة'],
     async run({ sock, jid, m, text, reply, react }) {
-      const wantSound = /\bصوت\b/.test(text || '');
-      const q = (text || '').replace(/\bصوت\b/g, '').trim().toLowerCase();
+      const wantBundle = /\bحزمة\b/.test(text || '');
+      const countMatch = (text || '').match(/\b(\d{1,2})\b/g);
+      const wantAll = /\bالكل\b/.test(text || '');
+      let rawClean = (text || '').replace(/\b(حزمة|الكل|صوت)\b/g, '').trim();
+      const parts = rawClean.split(/\s+/).filter(Boolean);
+      const q = (parts[0] || '').toLowerCase();
+      const requestedCount = wantAll ? 30 : (parts[1] && /^\d+$/.test(parts[1]) ? Math.min(30, Math.max(1, parseInt(parts[1], 10))) : 5);
+
       const pack = EGYPTIAN_PACKS[q] || Object.values(EGYPTIAN_PACKS).find(p => p.key === q || p.title.includes(q));
 
       if (!q || !pack) {
         const list = Object.entries(EGYPTIAN_PACKS)
-          .map(([num, p]) => `│ *[${num}]* ${p.title}\n│    ↳ ${p.desc}\n│    ↳ مجمّعة: \`.حزمة_مصرية ${num}\` | بصوت عربي: \`.حزمة_مصرية ${num} صوت\``)
+          .map(([num, p]) => `│ *[${num}]* ${p.title}\n│    ↳ ${p.desc}\n│    ↳ بالصوت والفيديو: \`.حزمة_مصرية ${num}\` (أو \`.حزمة_مصرية ${num} 30\`) | مجمّعة: \`.حزمة_مصرية ${num} حزمة\``)
           .join('\n│\n');
         return reply(`╭━━━〔 🇪🇬 *حزم الاستيكرات المصرية المتحركة (30 استيكر)* 〕━━━╮\n│\n${list}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
       }
 
-      await react('🎨');
+      await react('🎬');
 
-      if (wantSound) {
-        await reply(`⏳ *جاري تجهيز استيكرات متحركة بصوت عربي من ${pack.title}...* 🔊`);
-        let sent = 0;
-        for (const item of pack.items.slice(0, 6)) {
-          try {
-            const audioBuf = await fetchArabicSoundBuffer(item);
-            const oggBuf = await toTwoPassOpus(audioBuf, 'mp3', { durationSec: 10 });
+      if (wantBundle) {
+        await reply(`⏳ *جاري تجهيز حزمة "${pack.title}" (30 استيكر متحرك) في حزمة واحدة...* 📦`);
+        try {
+          const stickers = [];
+          for (const item of pack.items.slice(0, MAX_PACK_STICKERS)) {
             const webpBuf = await makeAnimatedStickerWebp(item.title, item.subtitle, item.color, { pack: pack.title, author: config.developer });
-            await sendNativeSoundSticker(sock, jid, m, { webpBuf, oggBuf, isAnimated: true, size: 256 });
-            sent++;
-          } catch {}
+            stickers.push({ buffer: webpBuf, isAnimated: true, emojis: ['🇪🇬', '😂', '🔥'] });
+          }
+          const res = await sendStickerPackBundle(sock, jid, m, {
+            name: pack.title,
+            publisher: config.developer || 'NO & NO',
+            description: pack.desc,
+            stickers
+          });
+          await react('✅');
+          if (res.bundled) {
+            return reply(`✅ *تم إرسال "${pack.title}" (${res.count} استيكر متحرك) في حزمة واحدة!*`);
+          }
+        } catch (e) {
+          return reply(`❌ تعذر إنشاء الحزمة المجمّعة: ${e.message}`);
         }
-        if (!sent) return reply('❌ تعذر جلب المقاطع الصوتية العربية حالياً، جرب إرسال الحزمة المجمّعة: `.حزمة_مصرية ' + q + '`');
-        await react('✅');
         return;
       }
 
-      await reply(`⏳ *جاري صناعة حزمة "${pack.title}" (30 استيكر متحرك) وتجميعها في حزمة واحدة...* 📦`);
-      try {
-        const stickers = [];
-        for (const item of pack.items.slice(0, MAX_PACK_STICKERS)) {
+      const itemsToSend = pack.items.slice(0, requestedCount);
+      await reply(`⏳ *جاري سحب فيديوهات ${pack.title} وتحويلها لاستيكرات متحركة بصوتها العربي (${itemsToSend.length} استيكر)...* 🔊`);
+      let sent = 0;
+      for (const item of itemsToSend) {
+        try {
+          // 1. محاولة جلب الفيديو المصري الحقيقي (YouTube/TikTok)
+          let videoPath = null;
+          try { videoPath = await fetchFile('video', item.query); } catch {}
+
+          if (videoPath) {
+            try {
+              const videoBuf = fs.readFileSync(videoPath);
+              const anim = await videoToAnimatedWebp(videoBuf, { durationSec: 8, pack: pack.title, author: config.developer });
+              let oggBuf = null;
+              try { oggBuf = await toTwoPassOpus(videoBuf, 'mp4', { durationSec: 8 }); } catch {}
+              await sendNativeSoundSticker(sock, jid, m, { webpBuf: anim.buffer, oggBuf, isAnimated: true, size: anim.size });
+              sent++;
+              continue;
+            } finally {
+              try { fs.unlinkSync(videoPath); } catch {}
+            }
+          }
+
+          // 2. بديل: استيكر متحرك + صوت عربي
+          const audioBuf = await fetchArabicSoundBuffer(item);
+          const oggBuf = await toTwoPassOpus(audioBuf, 'mp3', { durationSec: 8 });
           const webpBuf = await makeAnimatedStickerWebp(item.title, item.subtitle, item.color, { pack: pack.title, author: config.developer });
-          stickers.push({ buffer: webpBuf, isAnimated: true, emojis: ['🇪🇬', '😂', '🔥'] });
+          await sendNativeSoundSticker(sock, jid, m, { webpBuf, oggBuf, isAnimated: true, size: 256 });
+          sent++;
+        } catch (err) {
+          console.log('[حزمة_مصرية فيديو]:', item.query, err?.message);
         }
-        const res = await sendStickerPackBundle(sock, jid, m, {
-          name: pack.title,
-          publisher: config.developer || 'NO & NO',
-          description: pack.desc,
-          stickers
-        });
-        await react('✅');
-        if (res.bundled) {
-          return reply(`✅ *تم إرسال "${pack.title}" (${res.count} استيكر متحرك) في حزمة واحدة!* افتحها وأضف الـ 30 استيكر بضغطة واحدة 🎉`);
-        }
-      } catch (e) {
-        return reply(`❌ تعذر إنشاء الحزمة: ${e.message}`);
+      }
+
+      if (!sent) return reply(`❌ تعذر جلب مقاطع هذه الحزمة حالياً، جرب مرة أخرى أو اكتب \`.حزمة_مصرية ${q} حزمة\`.`);
+      await react('✅');
+      if (requestedCount < 30) {
+        return reply(`✅ *تم إرسال ${sent} استيكرات فيديو بصوتها الحقيقي!*\n💡 لإرسال الـ 30 استيكر بالكامل اكتب: \`.حزمة_مصرية ${q} 30\``);
       }
     }
   },
