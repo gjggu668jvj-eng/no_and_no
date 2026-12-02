@@ -2,11 +2,15 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { execFile } from 'child_process';
+import { createRequire } from 'module';
 import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
 import config from '../../config.js';
 import { getBuffer, isUrl, money } from '../../lib/utils.js';
 
-const FFMPEG_BIN = ffmpegInstaller?.path || 'ffmpeg';
+const require = createRequire(import.meta.url);
+let ffmpegStaticPath = null;
+try { ffmpegStaticPath = require('ffmpeg-static'); } catch {}
+const FFMPEG_BIN = (ffmpegStaticPath && fs.existsSync(ffmpegStaticPath) ? ffmpegStaticPath : null) || ffmpegInstaller?.path || 'ffmpeg';
 
 const TMP = path.join(os.tmpdir(), 'no-and-no-bot');
 fs.mkdirSync(TMP, { recursive: true });

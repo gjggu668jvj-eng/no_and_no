@@ -239,7 +239,45 @@ function verifyRoundTrip() {
   }
 }
 
+function ensureLinuxBinaries() {
+  try {
+    const ff = require('@ffmpeg-installer/ffmpeg');
+    if (ff?.path && fs.existsSync(ff.path) && process.platform !== 'win32') {
+      fs.chmodSync(ff.path, 0o755);
+    }
+  } catch {}
+  try {
+    const ffStatic = require('ffmpeg-static');
+    if (ffStatic && fs.existsSync(ffStatic) && process.platform !== 'win32') {
+      fs.chmodSync(ffStatic, 0o755);
+    }
+  } catch {}
+
+  if (process.platform === 'linux') {
+    const localYtdlp = path.resolve(__dirname, '..', 'yt-dlp');
+    if (!fs.existsSync(localYtdlp)) {
+      const { execSync } = require('child_process');
+      let hasSys = false;
+      try { execSync('which yt-dlp', { stdio: 'ignore' }); hasSys = true; } catch {}
+      if (!hasSys) {
+        console.log('[patch] Downloading yt-dlp binary for Linux...');
+        fetch('https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp')
+          .then(r => r.ok ? r.arrayBuffer() : null)
+          .then(ab => {
+            if (ab) {
+              fs.writeFileSync(localYtdlp, Buffer.from(ab));
+              fs.chmodSync(localYtdlp, 0o755);
+              console.log('[patch] yt-dlp Linux binary installed!');
+            }
+          })
+          .catch(() => {});
+      }
+    }
+  }
+}
+
 function main() {
+  ensureLinuxBinaries();
   patchDefaultsStickerPack();
   if (!fs.existsSync(TARGET)) {
     console.warn('[patch] Baileys WAProto not found, skipping.');

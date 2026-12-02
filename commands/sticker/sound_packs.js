@@ -137,6 +137,24 @@ async function fetchArabicSoundBuffer(item) {
   } catch (e) {
     console.log('[حزمة_مصرية صوت]:', item.query, e?.message);
   }
+  // بديل عربي سريع: البحث في MyInstants بالاسم العربي مباشرة
+  for (const q of [item.title, item.query]) {
+    try {
+      const r = await fetch(`https://www.myinstants.com/en/search/?name=${encodeURIComponent(q)}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        signal: AbortSignal.timeout(8000)
+      });
+      const html = await r.text();
+      const match = html.match(/\/media\/sounds\/[^'"\s]+\.mp3/);
+      if (match) {
+        const mp3 = await fetch(`https://www.myinstants.com${match[0]}`, {
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+          signal: AbortSignal.timeout(12000)
+        });
+        if (mp3.ok) return Buffer.from(await mp3.arrayBuffer());
+      }
+    } catch {}
+  }
   throw new Error('تعذر جلب الصوت العربي');
 }
 
