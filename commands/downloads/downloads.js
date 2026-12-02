@@ -35,22 +35,54 @@ export default [
   {
     name: 'ميديافاير',
     aliases: ['ميديا_فاير', 'mediafire', 'mf'],
-    desc: 'تحميل ملفات MediaFire برابط مباشر',
+    desc: 'تحميل ملفات MediaFire وإرسالها مباشرة',
     usage: ['.ميديافاير <الرابط>'],
-    async run({ sock, jid, m, text, reply }) {
-      if (!text) return reply('💡 *طريقة الاستخدام:*\n.ميديافاير <رابط ملف ميديا فاير>');
-      return reply(`📦 *جاري فحص رابط ميديا فاير واستخراج الملف...*\n🔗 ${text.trim()}`);
+    async run({ sock, jid, m, text, reply, react }) {
+      if (!text || !isUrl(text)) return reply('💡 *طريقة الاستخدام:*\n.ميديافاير <رابط ملف ميديا فاير>');
+      await react('⏳');
+      try {
+        const html = await (await fetch(text.trim(), { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) })).text();
+        const match = html.match(/https:\/\/download\d+\.mediafire\.com\/[^"'\s<>]+/);
+        if (!match) return reply('❌ تعذر استخراج رابط التحميل المباشر من MediaFire.');
+        const dlUrl = match[0].replace(/&amp;/g, '&');
+        const fileName = decodeURIComponent(dlUrl.split('/').pop().split('?')[0] || 'mediafire_file');
+        const res = await fetch(dlUrl, { signal: AbortSignal.timeout(60000) });
+        if (!res.ok) return reply('❌ فشل تنزيل الملف من خادم MediaFire.');
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (buf.length > 90 * 1024 * 1024) {
+          return reply(`⚠️ حجم الملف (${(buf.length / 1024 / 1024).toFixed(1)}MB) أكبر من حد واتساب.\n🔗 رابط التحميل المباشر:\n${dlUrl}`);
+        }
+        await sock.sendMessage(jid, { document: buf, mimetype: 'application/octet-stream', fileName }, { quoted: m });
+        await react('✅');
+      } catch (e) {
+        return reply(`❌ خطأ في تحميل MediaFire: ${e.message}`);
+      }
     }
   },
 
   {
     name: 'سبوتيفاي',
     aliases: ['spotify', 'سبوتي', 'سبوتيفاي_تحميل'],
-    desc: 'بحث وتحميل مقاطع Spotify بصيغة صوت',
-    usage: ['.سبوتيفاي <اسم الأغنية>'],
-    async run({ sock, jid, m, text, reply }) {
-      if (!text) return reply('💡 اكتب اسم الأغنية بعد الأمر: *.سبوتيفاي سورة البقرة*');
-      return reply(`🎵 *Spotify Music:*\nجاري البحث عن "${text}" في قاعدة بيانات سبوتيفاي العالمية وتحضير الصوت... 🎧`);
+    desc: 'بحث وتحميل الأغاني كاملة بصيغة صوت عالية الجودة',
+    usage: ['.سبوتيفاي <اسم الأغنية أو رابط سبوتيفاي>'],
+    async run({ sock, jid, m, text, reply, react }) {
+      if (!text) return reply('💡 اكتب اسم الأغنية بعد الأمر: *.سبوتيفاي تملي معاك*');
+      await react('⏳');
+      await reply(`🎵 *جاري البحث وتحميل "${text}" كاملة...* 🎧`);
+      try {
+        const fs = await import('fs');
+        const { fetchFile } = await import('./download.js');
+        const file = await fetchFile('audio', text.trim());
+        try {
+          const buf = fs.default.readFileSync(file);
+          await sock.sendMessage(jid, { audio: buf, mimetype: 'audio/mpeg' }, { quoted: m });
+          await react('✅');
+        } finally {
+          try { fs.default.rmSync(file, { force: true }); } catch {}
+        }
+      } catch (e) {
+        return reply(`❌ تعذر جلب المقطع الصوتي: ${e.message}`);
+      }
     }
   },
 
@@ -61,7 +93,7 @@ export default [
     usage: ['.جيتهاب <username/repo>'],
     async run({ sock, jid, m, text, reply }) {
       if (!text) return reply('💡 *طريقة الاستخدام:*\n.جيتهاب <اسم المستخدم/المستودع>\n\n📌 مثال: *.جيتهاب torvalds/linux*');
-      const parts = text.trim().split('/');
+      const parts = text.trim().replace(/^https?:\/\/github\.com\//i, '').split('/');
       if (parts.length < 2) return reply('❌ اكتب اسم الحساب واسم المستودع، مثل: facebook/react');
       const zipUrl = `https://api.github.com/repos/${parts[0]}/${parts[1]}/zipball`;
       return reply(`📦 *رابط تحميل مستودع GitHub المباشر:*\n🔗 ${zipUrl}\n⚡ حجم خفيف وتحميل فوري.`);
@@ -71,41 +103,109 @@ export default [
   {
     name: 'بحث_تيك',
     aliases: ['ttsearch', 'searchtiktok', 'tsearch'],
-    desc: 'بحث مقاطع تيك توك وإرسالها مباشرة',
+    desc: 'بحث مقاطع تيك توك وتحميلها وإرسالها مباشرة',
     usage: ['.بحث_تيك <موضوع البحث>'],
-    async run({ sock, jid, m, text, reply }) {
+    async run({ sock, jid, m, text, reply, react }) {
       if (!text) return reply('💡 اكتب ما تريد البحث عنه في تيك توك!');
-      return reply(`🔍 *نتائج بحث تيك توك عن:* "${text}"\nجاري جلب أحدث الفيديوهات التريند...`);
+      await react('⏳');
+      try {
+        const res = await fetch(`https://www.tikwm.com/api/feed/search?keywords=${encodeURIComponent(text.trim())}&count=5`, {
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+          signal: AbortSignal.timeout(15000)
+        });
+        const data = await res.json();
+        const vid = data?.data?.videos?.[0];
+        if (!vid?.play) return reply('❌ لم يتم العثور على فيديوهات تيك توك مطابقة حالياً.');
+        await sock.sendMessage(jid, {
+          video: { url: vid.play },
+          caption: `🎬 *نتيجة تيك توك:* ${vid.title || text}\n⚡ NO & NO`
+        }, { quoted: m });
+        await react('✅');
+      } catch (e) {
+        return reply(`❌ تعذر جلب فيديو تيك توك: ${e.message}`);
+      }
     }
   },
 
   {
     name: 'ريديت',
     aliases: ['reddit', 'rd'],
-    desc: 'تحميل وسائط وبوستات Reddit',
+    desc: 'تحميل فيديوهات وبوستات Reddit',
     usage: ['.ريديت <رابط البوست>'],
-    async run({ reply }) { return reply('📥 جاري جلب وسائط Reddit من الرابط...'); }
+    async run({ sock, jid, m, text, reply, react }) {
+      if (!text || !isUrl(text)) return reply('💡 أرسل رابط بوست Reddit بعد الأمر!');
+      await react('⏳');
+      try {
+        const fs = await import('fs');
+        const { fetchFile } = await import('./download.js');
+        const file = await fetchFile('video', text.trim());
+        try {
+          const buf = fs.default.readFileSync(file);
+          await sock.sendMessage(jid, { video: buf, caption: '📥 *تم التحميل من Reddit بنجاح!* ⚡' }, { quoted: m });
+          await react('✅');
+        } finally {
+          try { fs.default.rmSync(file, { force: true }); } catch {}
+        }
+      } catch (e) {
+        return reply(`❌ تعذر التحميل من Reddit: ${e.message}`);
+      }
+    }
   },
 
   {
     name: 'انمي',
     aliases: ['مشاهدة', 'انمي_حلقات', 'انمي_تحميل'],
-    desc: 'معلومات ومواسم وحلقات الأنمي',
+    desc: 'جلب معلومات وتقييم وحلقات أي أنمي من MyAnimeList',
     usage: ['.انمي <اسم الأنمي>'],
-    async run({ text, reply }) {
-      if (!text) return reply('💡 اكتب اسم الأنمي: *.انمي ون بيس* أو *.انمي هجوم العمالقة*');
-      return reply(`🎌 *دليل الأنمي:*\nجاري جلب تقرير شامل عن أنمي "${text}" ومواعيد الحلقات وروابط المشاهدة.`);
+    async run({ sock, jid, m, text, reply }) {
+      if (!text) return reply('💡 اكتب اسم الأنمي: *.انمي One Piece* أو *.انمي Attack on Titan*');
+      try {
+        const res = await fetch(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(text.trim())}&limit=1`, { signal: AbortSignal.timeout(10000) });
+        const d = await res.json();
+        const a = d?.data?.[0];
+        if (!a) return reply(`❌ لم يتم العثور على أنمي باسم "${text}".`);
+        const cap = `╭━━━〔 🎌 *${a.title}* 〕━━━╮
+│ ⭐ *التقييم:* ${a.score || '—'} / 10
+│ 📺 *الحلقات:* ${a.episodes || 'مستمر'} | *الحالة:* ${a.status || '—'}
+│ 📅 *السنة:* ${a.year || '—'}
+│ 📖 *القصة:* ${(a.synopsis || '').slice(0, 260)}...
+│ 🔗 ${a.url}
+╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
+        if (a.images?.jpg?.large_image_url) {
+          return sock.sendMessage(jid, { image: { url: a.images.jpg.large_image_url }, caption: cap }, { quoted: m });
+        }
+        return reply(cap);
+      } catch (e) {
+        return reply(`❌ خطأ في جلب بيانات الأنمي: ${e.message}`);
+      }
     }
   },
 
   {
     name: 'مانجا',
     aliases: ['مانهوا', 'مانها', 'ويبتون', 'كوميكس', 'روايات'],
-    desc: 'قراءة وفصول المانجا والمانهوا مترجمة',
+    desc: 'جلب معلومات وفصول أي مانجا أو مانهوا من MyAnimeList',
     usage: ['.مانجا <اسم المانجا>'],
-    async run({ text, reply }) {
-      if (!text) return reply('💡 اكتب اسم المانجا: *.مانجا سولو ليفلينج*');
-      return reply(`📖 *مكتبة المانجا:*\nجاري البحث عن أحدث فصول مانهوا/مانجا "${text}" المترجمة للعربية.`);
+    async run({ sock, jid, m, text, reply }) {
+      if (!text) return reply('💡 اكتب اسم المانجا: *.مانجا Solo Leveling*');
+      try {
+        const res = await fetch(`https://api.jikan.moe/v4/manga?q=${encodeURIComponent(text.trim())}&limit=1`, { signal: AbortSignal.timeout(10000) });
+        const d = await res.json();
+        const mg = d?.data?.[0];
+        if (!mg) return reply(`❌ لم يتم العثور على مانجا باسم "${text}".`);
+        const cap = `╭━━━〔 📖 *${mg.title}* 〕━━━╮
+│ ⭐ *التقييم:* ${mg.score || '—'} / 10
+│ 📚 *الفصول:* ${mg.chapters || 'مستمرة'} | *الحالة:* ${mg.status || '—'}
+│ 📖 *القصة:* ${(mg.synopsis || '').slice(0, 260)}...
+│ 🔗 ${mg.url}
+╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
+        if (mg.images?.jpg?.large_image_url) {
+          return sock.sendMessage(jid, { image: { url: mg.images.jpg.large_image_url }, caption: cap }, { quoted: m });
+        }
+        return reply(cap);
+      } catch (e) {
+        return reply(`❌ خطأ في جلب بيانات المانجا: ${e.message}`);
+      }
     }
   },
 

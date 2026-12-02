@@ -36,17 +36,91 @@ function ytdlp(args, timeout = 300000) {
   if (cookieFile) {
     baseArgs.push('--cookies', cookieFile);
   } else {
-    baseArgs.push('--extractor-args', 'youtube:player_client=android,mweb');
+    baseArgs.push('--extractor-args', 'youtube:player_client=tv_embedded,ios,web_safari');
   }
-  args = [...baseArgs, ...args];
+  const finalArgs = [...baseArgs, ...args];
   return new Promise((res, rej) => {
-    execFile(BIN(), args, { timeout, maxBuffer: 50 * 1024 * 1024, windowsHide: true }, (err, out, errout) => {
+    execFile(BIN(), finalArgs, { timeout, maxBuffer: 50 * 1024 * 1024, windowsHide: true }, (err, out, errout) => {
       if (!err) return res(out);
       if (err.code === 'ENOENT') return rej(new Error('أداة yt-dlp غير مثبتة في النظام.'));
+      // محاولة ثانية بدون extractor-args في حال رفض العميل
+      if (!cookieFile) {
+        execFile(BIN(), ['--no-check-certificates', '--geo-bypass', ...args], { timeout, maxBuffer: 50 * 1024 * 1024, windowsHide: true }, (err2, out2, errout2) => {
+          if (!err2) return res(out2);
+          const msg = String(errout2 || err2.message).split('\n').filter(Boolean).slice(-1)[0]?.slice(0, 300) || err2.message;
+          rej(new Error(msg));
+        });
+        return;
+      }
       const msg = String(errout || err.message).split('\n').filter(Boolean).slice(-1)[0]?.slice(0, 300) || err.message;
       rej(new Error(msg));
     });
   });
+}
+
+// ═══════════════════════════════════════════════════
+// 🎵 محرك SoundCloud المباشر (يدعم الأغاني العربية كاملة بدون حظر)
+// ═══════════════════════════════════════════════════
+let cachedScClientId = null;
+let cachedScAt = 0;
+async function getSoundCloudClientId() {
+  if (cachedScClientId && Date.now() - cachedScAt < 3600000) return cachedScClientId;
+  const html = await (await fetch('https://soundcloud.com', { signal: AbortSignal.timeout(10000) })).text();
+  const scripts = [...html.matchAll(/https:\/\/a-v2\.sndcdn\.com\/assets\/[^"']+\.js/g)].map(m => m[0]);
+  for (const s of scripts.slice(-6).reverse()) {
+    try {
+      const js = await (await fetch(s, { signal: AbortSignal.timeout(8000) })).text();
+      const m = js.match(/client_id:"([a-zA-Z0-9]{20,40})"/);
+      if (m) {
+        cachedScClientId = m[1];
+        cachedScAt = Date.now();
+        return cachedScClientId;
+      }
+    } catch {}
+  }
+  return null;
+}
+
+export async function fetchFromSoundCloudDirect(query) {
+  try {
+    const clientId = await getSoundCloudClientId();
+    if (!clientId) return null;
+    const sr = await fetch(`https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(query)}&client_id=${clientId}&limit=5`, { signal: AbortSignal.timeout(10000) });
+    if (!sr.ok) return null;
+    const sd = await sr.json();
+    const track = sd?.collection?.find(t => t.media?.transcodings?.length && (t.duration || 0) >= 35000) || sd?.collection?.find(t => t.media?.transcodings?.length);
+    if (!track) return null;
+
+    const prog = track.media.transcodings.find(x => x.format?.protocol === 'progressive') || track.media.transcodings[0];
+    if (!prog?.url) return null;
+
+    const tr = await fetch(`${prog.url}?client_id=${clientId}`, { signal: AbortSignal.timeout(10000) });
+    if (!tr.ok) return null;
+    const td = await tr.json();
+    if (!td?.url) return null;
+
+    const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+    const outPath = path.join(TMP, `${stamp}.mp3`);
+
+    if (prog.format?.protocol === 'progressive') {
+      const mr = await fetch(td.url, { signal: AbortSignal.timeout(60000) });
+      if (!mr.ok) return null;
+      fs.writeFileSync(outPath, Buffer.from(await mr.arrayBuffer()));
+      return outPath;
+    }
+
+    // HLS (.m3u8) -> تحويل مباشر وسريع إلى MP3 كامل عبر ffmpeg
+    await new Promise((resolve, reject) => {
+      execFile('ffmpeg', ['-y', '-i', td.url, '-vn', '-c:a', 'libmp3lame', '-b:a', '192k', outPath], { timeout: 90000, windowsHide: true }, (err) => {
+        if (err) reject(err);
+        else resolve();
+      });
+    });
+    return fs.existsSync(outPath) && fs.statSync(outPath).size > 10000 ? outPath : null;
+  } catch (e) {
+    console.log('SoundCloud Direct error:', e?.message || e);
+    return null;
+  }
 }
 
 // ═══════════════════════════════════════════════════
@@ -160,6 +234,12 @@ export async function fetchFile(kind, query) {
   if (kind !== 'audio' && /tiktok\.com/i.test(query)) {
     const tik = await fetchTikWM(query);
     if (tik) return tik;
+  }
+
+  // للصوتيات غير الروابط: محرك SoundCloud المباشر يعطي الأغنية كاملة بسرعة فائقة
+  if (kind === 'audio' && !isUrl(query) && !query.startsWith('ytsearch') && !query.startsWith('scsearch')) {
+    const scFile = await fetchFromSoundCloudDirect(query);
+    if (scFile) return scFile;
   }
 
   const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
