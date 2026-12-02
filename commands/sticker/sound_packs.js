@@ -12,6 +12,7 @@ import {
   toTwoPassOpus,
   sendNativeSoundSticker,
   makeAnimatedStickerWebp,
+  animateImageBufferToWebp,
   sendStickerPackBundle
 } from '../../lib/sound_sticker.js';
 import { fetchFile } from '../downloads/download.js';
@@ -124,6 +125,29 @@ export const EGYPTIAN_PACKS = {
     ])
   }
 };
+
+async function fetchRealEgyptianVisualWebp(item, packTitle) {
+  for (const q of [`${item.title} ميم`, item.title, 'ريأكشن مضحك مصري']) {
+    try {
+      const r = await fetch(`https://api.siputzx.my.id/api/s/pinterest?query=${encodeURIComponent(q)}`, {
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!r.ok) continue;
+      const d = await r.json();
+      const picks = (d?.data || []).filter(x => x?.gif_url || x?.image_url || x?.url);
+      if (!picks.length) continue;
+      const pick = picks[Math.floor(Math.random() * Math.min(5, picks.length))];
+      const mediaUrl = pick.gif_url || pick.image_url || pick.url;
+      const ir = await fetch(mediaUrl, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) });
+      if (!ir.ok) continue;
+      const imgBuf = Buffer.from(await ir.arrayBuffer());
+      if (imgBuf.length > 2000) {
+        return await animateImageBufferToWebp(imgBuf, { pack: packTitle, author: config.developer });
+      }
+    } catch {}
+  }
+  return await makeAnimatedStickerWebp(item.title, item.subtitle, item.color, { pack: packTitle, author: config.developer });
+}
 
 async function fetchArabicSoundBuffer(item) {
   try {
@@ -261,10 +285,10 @@ export default [
             }
           }
 
-          // 2. بديل: استيكر متحرك + صوت عربي
+          // 2. بديل: صورة حقيقية متحركة من بينترست + صوت عربي
           const audioBuf = await fetchArabicSoundBuffer(item);
           const oggBuf = await toTwoPassOpus(audioBuf, 'mp3', { durationSec: 8 });
-          const webpBuf = await makeAnimatedStickerWebp(item.title, item.subtitle, item.color, { pack: pack.title, author: config.developer });
+          const webpBuf = await fetchRealEgyptianVisualWebp(item, pack.title);
           await sendNativeSoundSticker(sock, jid, m, { webpBuf, oggBuf, isAnimated: true, size: 256 });
           sent++;
         } catch (err) {
