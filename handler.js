@@ -260,7 +260,16 @@ export async function handle(sock, m) {
     console.log(`📤 [إرسال رد] إلى: ${jid} | المحتوى: ${String(t).slice(0, 40)}...`);
     await humanize(sock, jid, 'composing', 100, 300);
 
-    const textToSend = typeof t === 'string' ? t : String(t ?? '');
+    let textToSend = typeof t === 'string' ? t : String(t ?? '');
+    const trimmed = textToSend.trim();
+    const isAlreadyFramed = /[╭╔┌━═]/.test(trimmed) || trimmed.includes('```') || /^https?:\/\//i.test(trimmed);
+    if (!isAlreadyFramed && trimmed.length > 0 && trimmed.length < 1800) {
+      const lines = trimmed.split('\n');
+      if (lines.length >= 2) {
+        const body = lines.map(l => (l.trim() ? `│ ${l}` : '│')).join('\n');
+        textToSend = `╭━━━〔 ⚡ *${config.botName} • 2030* 〕━━━╮\n│\n${body}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
+      }
+    }
 
     const msgPayload = {
       text: textToSend,

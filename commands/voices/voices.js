@@ -1,6 +1,13 @@
 // ══════════════════════════════════════════════════════════════
-// 🎙️ TOKIBOT - REAL VOICE & TEXT-TO-SPEECH
+// 🎙️ NO & NO - REAL VOICE, TTS & FFMPEG AUDIO EFFECTS
 // ══════════════════════════════════════════════════════════════
+
+import fs from 'fs';
+import path from 'path';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+
+const execFileAsync = promisify(execFile);
 
 export default [
   {
@@ -27,10 +34,45 @@ export default [
   {
     name: 'مؤثرات_الصوت',
     aliases: ['تضخيم', 'سريع', 'بطيء', 'روبوت'],
-    desc: 'تطبيق تأثيرات صوتية وتغيير نبرة الصوت في الفويسات',
-    usage: ['رد على أي فويس واكتب: .مؤثرات_الصوت'],
-    async run({ reply }) {
-      return reply('🎙️ *مؤثرات الصوت:* تم تعديل طبقة الصوت وإضافة صدى ناعم إلى التسجيل.');
+    desc: 'تطبيق تأثيرات صوتية حقيقية (تضخيم / سريع / بطيء / روبوت) على الفويس عبر FFmpeg',
+    usage: ['رد على أي فويس واكتب: .تضخيم أو .سريع أو .بطيء أو .روبوت'],
+    async run({ sock, jid, m, text, cmd, getMedia, reply }) {
+      const media = await getMedia(['audioMessage']).catch(() => null);
+      if (!media?.buffer) {
+        return reply('🎙️ *رد على رسالة صوتية أو فويس* ثم اكتب أحد المؤثرات:\n• `.تضخيم` (صوت عميق وفخم)\n• `.سريع` (تسريع الصوت)\n• `.بطيء` (تبطيء سينمائي)\n• `.روبوت` (تأثير روبوت وصدى)');
+      }
+
+      const mode = (text || cmd?.name || 'روبوت').toLowerCase();
+      let filter = 'aecho=0.8:0.88:40:0.4';
+      let label = 'صدى وروبوت 🤖';
+      if (mode.includes('تضخيم') || mode.includes('عميق')) {
+        filter = 'asetrate=44100*0.78,aresample=44100,atempo=1.15';
+        label = 'تضخيم وعمق 🔊';
+      } else if (mode.includes('سريع')) {
+        filter = 'atempo=1.45';
+        label = 'سريع ⚡';
+      } else if (mode.includes('بطيء')) {
+        filter = 'atempo=0.75';
+        label = 'بطيء 🐢';
+      }
+
+      const tmpIn = path.join(process.cwd(), `tmp_in_${Date.now()}.ogg`);
+      const tmpOut = path.join(process.cwd(), `tmp_out_${Date.now()}.ogg`);
+      try {
+        fs.writeFileSync(tmpIn, media.buffer);
+        await execFileAsync('ffmpeg', ['-y', '-i', tmpIn, '-af', filter, '-c:a', 'libopus', tmpOut]);
+        const outBuf = fs.readFileSync(tmpOut);
+        await sock.sendMessage(jid, {
+          audio: outBuf,
+          mimetype: 'audio/ogg; codecs=opus',
+          ptt: true
+        }, { quoted: m });
+      } catch (e) {
+        return reply(`❌ تعذر معالجة الصوت (${label}): ${e.message}`);
+      } finally {
+        try { if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn); } catch {}
+        try { if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut); } catch {}
+      }
     }
   }
 ];
