@@ -83,7 +83,8 @@ export default [
           await reply(caption);
         }
 
-        // تحميل الأغنية كاملة عبر محرك الصوتيات
+        // تحميل الأغنية كاملة عبر محرك الصوتيات مع بديل Audius المباشر
+        let fullSent = false;
         try {
           const fs = await import('fs');
           const path = await import('path');
@@ -99,18 +100,39 @@ export default [
             } else {
               await sock.sendMessage(jid, { document: buf, mimetype: 'audio/' + ext, fileName: `${searchTitle}.${ext}` }, { quoted: m });
             }
+            fullSent = true;
             await react('✅');
             return;
           } finally {
             try { fs.default.rmSync(file, { force: true }); } catch {}
           }
-        } catch {
-          if (top?.previewUrl) {
-            await sock.sendMessage(jid, { audio: { url: top.previewUrl }, mimetype: 'audio/mp4' }, { quoted: m }).catch(() => {});
-            return reply('⚠️ تعذر جلب النسخة الكاملة من السيرفر، تم إرسال مقطع المعاينة.');
-          }
-          return reply('❌ تعذر تحميل الأغنية كاملة حالياً.');
+        } catch {}
+
+        // محرك بديل 2: Audius Global Full MP3 Stream
+        if (!fullSent) {
+          try {
+            const aRes = await fetch(`https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(searchTitle)}`, { signal: AbortSignal.timeout(10000) });
+            const aData = await aRes.json();
+            const track = aData?.data?.find(t => (t.duration || 0) >= 60) || aData?.data?.[0];
+            if (track?.id) {
+              const streamRes = await fetch(`https://discoveryprovider.audius.co/v1/tracks/${track.id}/stream`, { redirect: 'follow', signal: AbortSignal.timeout(30000) });
+              if (streamRes.ok) {
+                const audioBuf = Buffer.from(await streamRes.arrayBuffer());
+                if (audioBuf.length > 50000 && audioBuf.length < 90 * 1024 * 1024) {
+                  await sock.sendMessage(jid, { audio: audioBuf, mimetype: 'audio/mpeg' }, { quoted: m });
+                  await react('✅');
+                  return;
+                }
+              }
+            }
+          } catch {}
         }
+
+        if (top?.previewUrl) {
+          await sock.sendMessage(jid, { audio: { url: top.previewUrl }, mimetype: 'audio/mp4' }, { quoted: m }).catch(() => {});
+          return reply('⚠️ تعذر جلب النسخة الكاملة من السيرفر، تم إرسال مقطع المعاينة.');
+        }
+        return reply('❌ تعذر تحميل الأغنية كاملة حالياً.');
       } catch (e) {
         return reply(`❌ تعذر الفحص الموسيقي: ${e.message}`);
       }
