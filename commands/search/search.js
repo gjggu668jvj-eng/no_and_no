@@ -83,13 +83,13 @@ export default [
           await reply(caption);
         }
 
-        // تحميل الأغنية كاملة عبر محرك الصوتيات مع بديل Audius المباشر
-        let fullSent = false;
-        try {
-          const fs = await import('fs');
-          const path = await import('path');
-          const { fetchFile } = await import('../downloads/download.js');
-          const file = await fetchFile('audio', searchTitle);
+        // تحميل الأغنية كاملة عبر عدة مصادر (الاستعلام الأصلي، SoundCloud API، ثم Audius)
+        const fs = await import('fs');
+        const path = await import('path');
+        const { fetchFile } = await import('../downloads/download.js');
+
+        const trySendDownloaded = async (queryOrUrl) => {
+          const file = await fetchFile('audio', queryOrUrl);
           try {
             const buf = fs.default.readFileSync(file);
             const ext = path.default.extname(file).slice(1).toLowerCase();
@@ -98,34 +98,67 @@ export default [
             } else if (ext === 'mp3') {
               await sock.sendMessage(jid, { audio: buf, mimetype: 'audio/mpeg' }, { quoted: m });
             } else {
-              await sock.sendMessage(jid, { document: buf, mimetype: 'audio/' + ext, fileName: `${searchTitle}.${ext}` }, { quoted: m });
+              await sock.sendMessage(jid, { document: buf, mimetype: 'audio/' + ext, fileName: `${q}.${ext}` }, { quoted: m });
             }
-            fullSent = true;
-            await react('✅');
-            return;
+            return true;
           } finally {
             try { fs.default.rmSync(file, { force: true }); } catch {}
           }
-        } catch {}
+        };
 
-        // محرك بديل 2: Audius Global Full MP3 Stream
+        let fullSent = false;
+        const cleanTrack = top ? `${top.trackName} ${top.artistName}`.replace(/[&'"`]/g, ' ').trim() : '';
+        const candidates = [q];
+        if (cleanTrack && cleanTrack.toLowerCase() !== q.toLowerCase()) candidates.push(cleanTrack);
+
+        for (const cand of candidates) {
+          if (fullSent) break;
+          try {
+            fullSent = await trySendDownloaded(cand);
+          } catch (err) {
+            console.log(`[شازام] فشل ${cand}:`, err?.message || err);
+          }
+        }
+
+        // محرك بديل: البحث في SoundCloud عبر API ثم تمرير الرابط المباشر لـ yt-dlp
         if (!fullSent) {
           try {
-            const aRes = await fetch(`https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(searchTitle)}`, { signal: AbortSignal.timeout(10000) });
-            const aData = await aRes.json();
-            const track = aData?.data?.find(t => (t.duration || 0) >= 60) || aData?.data?.[0];
-            if (track?.id) {
-              const streamRes = await fetch(`https://discoveryprovider.audius.co/v1/tracks/${track.id}/stream`, { redirect: 'follow', signal: AbortSignal.timeout(30000) });
-              if (streamRes.ok) {
-                const audioBuf = Buffer.from(await streamRes.arrayBuffer());
-                if (audioBuf.length > 50000 && audioBuf.length < 90 * 1024 * 1024) {
-                  await sock.sendMessage(jid, { audio: audioBuf, mimetype: 'audio/mpeg' }, { quoted: m });
-                  await react('✅');
-                  return;
+            const scRes = await fetch(`https://api.siputzx.my.id/api/s/soundcloud?query=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(8000) });
+            const scData = await scRes.json();
+            const scUrl = scData?.data?.[0]?.permalink_url || scData?.data?.[0]?.url;
+            if (scUrl) {
+              fullSent = await trySendDownloaded(scUrl);
+            }
+          } catch (err) {
+            console.log('[شازام] فشل SoundCloud API:', err?.message || err);
+          }
+        }
+
+        if (fullSent) {
+          await react('✅');
+          return;
+        }
+
+        // محرك بديل 3: Audius Global Full MP3 Stream
+        if (!fullSent) {
+          for (const aq of candidates) {
+            try {
+              const aRes = await fetch(`https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(aq)}`, { signal: AbortSignal.timeout(10000) });
+              const aData = await aRes.json();
+              const track = aData?.data?.find(t => (t.duration || 0) >= 60) || aData?.data?.[0];
+              if (track?.id) {
+                const streamRes = await fetch(`https://discoveryprovider.audius.co/v1/tracks/${track.id}/stream`, { redirect: 'follow', signal: AbortSignal.timeout(30000) });
+                if (streamRes.ok) {
+                  const audioBuf = Buffer.from(await streamRes.arrayBuffer());
+                  if (audioBuf.length > 50000 && audioBuf.length < 90 * 1024 * 1024) {
+                    await sock.sendMessage(jid, { audio: audioBuf, mimetype: 'audio/mpeg' }, { quoted: m });
+                    await react('✅');
+                    return;
+                  }
                 }
               }
-            }
-          } catch {}
+            } catch {}
+          }
         }
 
         if (top?.previewUrl) {

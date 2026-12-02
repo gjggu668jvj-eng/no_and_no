@@ -174,7 +174,7 @@ export async function fetchFile(kind, query) {
     if (!f) throw new Error('فشل التحميل');
     return path.join(TMP, f);
   } catch (e) {
-    // لو فشل البحث عن الصوت، جرب يوتيوب كاحتياطي
+    // لو فشل البحث عن الصوت، جرب يوتيوب ثم Invidious كاحتياطي
     if (kind === 'audio' && !isUrl(query) && !query.startsWith('ytsearch')) {
       try {
         console.log('🔄 جاري المحاولة من مصدر يوتيوب...');
@@ -183,6 +183,10 @@ export async function fetchFile(kind, query) {
         if (f) return path.join(TMP, f);
       } catch {}
     }
+    try {
+      const inv = await fetchFromInvidious(query, kind);
+      if (inv?.filePath && fs.existsSync(inv.filePath)) return inv.filePath;
+    } catch {}
     throw new Error('تعذر تحميل الأغنية حالياً. يرجى تجربة اسم آخر أو إرسال رابط مباشر.');
   }
 }
