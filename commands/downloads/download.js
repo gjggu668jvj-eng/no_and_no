@@ -112,13 +112,19 @@ export async function fetchFromSoundCloudDirect(query) {
       return outPath;
     }
 
-    // HLS (.m3u8) -> تحويل مباشر وسريع إلى MP3 كامل عبر ffmpeg
-    await new Promise((resolve, reject) => {
-      execFile(FFMPEG_BIN, ['-y', '-i', td.url, '-vn', '-c:a', 'libmp3lame', '-b:a', '192k', outPath], { timeout: 90000, windowsHide: true }, (err) => {
+    // HLS (.m3u8) -> تحويل مباشر وسريع إلى MP3 كامل عبر ffmpeg (مع بديل ffmpeg النظام)
+    const runFfmpeg = (bin) => new Promise((resolve, reject) => {
+      execFile(bin, ['-y', '-i', td.url, '-vn', '-c:a', 'libmp3lame', '-b:a', '192k', outPath], { timeout: 90000, windowsHide: true }, (err) => {
         if (err) reject(err);
         else resolve();
       });
     });
+    try {
+      await runFfmpeg(FFMPEG_BIN);
+    } catch {
+      if (FFMPEG_BIN !== 'ffmpeg') await runFfmpeg('ffmpeg');
+      else throw new Error('ffmpeg failed');
+    }
     return fs.existsSync(outPath) && fs.statSync(outPath).size > 10000 ? outPath : null;
   } catch (e) {
     console.log('SoundCloud Direct error:', e?.message || e);
@@ -154,6 +160,22 @@ async function fetchTikWM(url) {
   } catch (e) {
     console.error('TikWM API error:', e.message);
   }
+  try {
+    const r2 = await fetch(`https://api.siputzx.my.id/api/d/tiktok?url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(15000) });
+    if (r2.ok) {
+      const d2 = await r2.json();
+      const vUrl = d2?.data?.urls?.[0] || d2?.data?.video || d2?.data?.play;
+      if (vUrl) {
+        const vr = await fetch(vUrl, { signal: AbortSignal.timeout(60000) });
+        if (vr.ok) {
+          const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+          const filePath = path.join(TMP, `${stamp}.mp4`);
+          fs.writeFileSync(filePath, Buffer.from(await vr.arrayBuffer()));
+          return filePath;
+        }
+      }
+    }
+  } catch {}
   return null;
 }
 
@@ -348,11 +370,11 @@ export default [
     },
   },
 
-  { name: 'يوتيوب_بلس', aliases: ['yt', 'ytv'], desc: 'تحميل فيديو من يوتيوب (رابط أو اسم)',
+  { name: 'يوتيوب_بلس', aliases: ['يوت', 'يوتيوب', 'yt', 'ytv'], desc: 'تحميل فيديو من يوتيوب (رابط أو اسم)',
     async run(c) { await sendDownloaded(c, 'video', c.text, 'يوتيوب'); } },
 
-  { name: 'اغنية', aliases: ['play', 'song', 'شيلة'], desc: 'تحميل أغنية/صوت من يوتيوب (اسم أو رابط)',
-    async run(c) { await sendDownloaded(c, 'audio', c.text, 'يوتيوب'); } },
+  { name: 'اغنية', aliases: ['اغنيه', 'play', 'song', 'شيلة'], desc: 'تحميل أغنية/صوت (اسم أو رابط)',
+    async run(c) { await sendDownloaded(c, 'audio', c.text, 'صوتيات'); } },
 
   { name: 'فيديو', aliases: ['video'], desc: 'تحميل فيديو من أي رابط مدعوم',
     async run(c) {
