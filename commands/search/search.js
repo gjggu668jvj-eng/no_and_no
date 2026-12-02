@@ -54,32 +54,63 @@ export default [
   {
     name: 'شازام',
     aliases: ['shazam', 'كشف_الصوت'],
-    desc: 'البحث والتعرف على الأغاني والمقاطع عبر قاعدة iTunes العالمية',
+    desc: 'التعرف على الأغنية عبر iTunes وجلبها وإرسالها كاملة',
     usage: ['.شازام <اسم الأغنية أو جزء من كلماتها>'],
-    async run({ sock, jid, m, text, quotedText, reply }) {
+    async run({ sock, jid, m, text, quotedText, reply, react }) {
       const q = (text || quotedText || '').trim();
       if (!q) return reply('🎵 اكتب اسم الأغنية أو جزء من كلماتها أو رد على رسالة فيها اسمها:\nمثال: `.شازام تملي معاك`');
+      await react('⏳');
       try {
         const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&limit=3`);
         const data = await res.json();
         const top = data?.results?.[0];
-        if (!top) return reply(`❌ لم يتم العثور على مطابقة صوتية لـ "${q}".`);
-        const caption = `╭━━━〔 🎵 *نتيجة التعرف الموسيقي* 〕━━━╮
+        const searchTitle = top ? `${top.trackName} ${top.artistName}` : q;
+
+        const caption = top
+          ? `╭━━━〔 🎵 *نتيجة التعرف الموسيقي* 〕━━━╮
 │ 🎶 *الأغنية:* ${top.trackName}
 │ 🎤 *الفنان:* ${top.artistName}
 │ 💿 *الألبوم:* ${top.collectionName || '—'}
 │ 📅 *الإصدار:* ${(top.releaseDate || '').slice(0, 10)}
-│ 🔗 *الاستماع:* ${top.trackViewUrl || ''}
-╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
-        if (top.artworkUrl100) {
+│ ⏳ *جاري تحميل وإرسال الأغنية كاملة...*
+╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`
+          : `🎵 *جاري البحث وتحميل الأغنية كاملة:* "${q}" ⏳`;
+
+        if (top?.artworkUrl100) {
           const hdArt = top.artworkUrl100.replace('100x100bb', '600x600bb');
           await sock.sendMessage(jid, { image: { url: hdArt }, caption }, { quoted: m });
-          if (top.previewUrl) {
-            await sock.sendMessage(jid, { audio: { url: top.previewUrl }, mimetype: 'audio/mp4' }, { quoted: m }).catch(() => {});
-          }
-          return;
+        } else {
+          await reply(caption);
         }
-        return reply(caption);
+
+        // تحميل الأغنية كاملة عبر محرك الصوتيات
+        try {
+          const fs = await import('fs');
+          const path = await import('path');
+          const { fetchFile } = await import('../downloads/download.js');
+          const file = await fetchFile('audio', searchTitle);
+          try {
+            const buf = fs.default.readFileSync(file);
+            const ext = path.default.extname(file).slice(1).toLowerCase();
+            if (ext === 'm4a' || ext === 'mp4') {
+              await sock.sendMessage(jid, { audio: buf, mimetype: 'audio/mp4' }, { quoted: m });
+            } else if (ext === 'mp3') {
+              await sock.sendMessage(jid, { audio: buf, mimetype: 'audio/mpeg' }, { quoted: m });
+            } else {
+              await sock.sendMessage(jid, { document: buf, mimetype: 'audio/' + ext, fileName: `${searchTitle}.${ext}` }, { quoted: m });
+            }
+            await react('✅');
+            return;
+          } finally {
+            try { fs.default.rmSync(file, { force: true }); } catch {}
+          }
+        } catch {
+          if (top?.previewUrl) {
+            await sock.sendMessage(jid, { audio: { url: top.previewUrl }, mimetype: 'audio/mp4' }, { quoted: m }).catch(() => {});
+            return reply('⚠️ تعذر جلب النسخة الكاملة من السيرفر، تم إرسال مقطع المعاينة.');
+          }
+          return reply('❌ تعذر تحميل الأغنية كاملة حالياً.');
+        }
       } catch (e) {
         return reply(`❌ تعذر الفحص الموسيقي: ${e.message}`);
       }

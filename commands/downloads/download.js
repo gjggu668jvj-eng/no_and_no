@@ -156,7 +156,7 @@ const pick = (kind, q) => {
   return `ytsearch1:${q}`;
 };
 
-async function fetchFile(kind, query) {
+export async function fetchFile(kind, query) {
   if (kind !== 'audio' && /tiktok\.com/i.test(query)) {
     const tik = await fetchTikWM(query);
     if (tik) return tik;
