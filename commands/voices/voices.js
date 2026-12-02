@@ -6,8 +6,10 @@ import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
 
 const execFileAsync = promisify(execFile);
+const FFMPEG_BIN = ffmpegInstaller?.path || 'ffmpeg';
 
 export default [
   {
@@ -60,7 +62,7 @@ export default [
       const tmpOut = path.join(process.cwd(), `tmp_out_${Date.now()}.ogg`);
       try {
         fs.writeFileSync(tmpIn, media.buffer);
-        await execFileAsync('ffmpeg', ['-y', '-i', tmpIn, '-af', filter, '-c:a', 'libopus', tmpOut]);
+        await execFileAsync(FFMPEG_BIN, ['-y', '-i', tmpIn, '-af', filter, '-c:a', 'libopus', tmpOut]);
         const outBuf = fs.readFileSync(tmpOut);
         await sock.sendMessage(jid, {
           audio: outBuf,

@@ -111,18 +111,35 @@ export default [
       try {
         const res = await fetch(`https://www.tikwm.com/api/feed/search?keywords=${encodeURIComponent(text.trim())}&count=5`, {
           headers: { 'User-Agent': 'Mozilla/5.0' },
-          signal: AbortSignal.timeout(15000)
+          signal: AbortSignal.timeout(10000)
         });
-        const data = await res.json();
-        const vid = data?.data?.videos?.[0];
-        if (!vid?.play) return reply('❌ لم يتم العثور على فيديوهات تيك توك مطابقة حالياً.');
-        await sock.sendMessage(jid, {
-          video: { url: vid.play },
-          caption: `🎬 *نتيجة تيك توك:* ${vid.title || text}\n⚡ NO & NO`
-        }, { quoted: m });
-        await react('✅');
+        const ct = res.headers.get('content-type') || '';
+        if (res.ok && ct.includes('json')) {
+          const data = await res.json();
+          const vid = data?.data?.videos?.[0];
+          if (vid?.play) {
+            await sock.sendMessage(jid, {
+              video: { url: vid.play },
+              caption: `🎬 *نتيجة تيك توك:* ${vid.title || text}\n⚡ NO & NO`
+            }, { quoted: m });
+            await react('✅');
+            return;
+          }
+        }
+      } catch {}
+      try {
+        const fs = await import('fs');
+        const { fetchFile } = await import('./download.js');
+        const file = await fetchFile('video', `${text.trim()} tiktok`);
+        try {
+          const buf = fs.default.readFileSync(file);
+          await sock.sendMessage(jid, { video: buf, caption: `🎬 *نتيجة البحث:* ${text}\n⚡ NO & NO` }, { quoted: m });
+          await react('✅');
+        } finally {
+          try { fs.default.rmSync(file, { force: true }); } catch {}
+        }
       } catch (e) {
-        return reply(`❌ تعذر جلب فيديو تيك توك: ${e.message}`);
+        return reply(`❌ تعذر جلب فيديو تيك توك حالياً: ${e.message}`);
       }
     }
   },

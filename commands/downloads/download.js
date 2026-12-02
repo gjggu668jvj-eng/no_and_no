@@ -2,8 +2,11 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { execFile } from 'child_process';
+import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
 import config from '../../config.js';
 import { getBuffer, isUrl, money } from '../../lib/utils.js';
+
+const FFMPEG_BIN = ffmpegInstaller?.path || 'ffmpeg';
 
 const TMP = path.join(os.tmpdir(), 'no-and-no-bot');
 fs.mkdirSync(TMP, { recursive: true });
@@ -111,7 +114,7 @@ export async function fetchFromSoundCloudDirect(query) {
 
     // HLS (.m3u8) -> تحويل مباشر وسريع إلى MP3 كامل عبر ffmpeg
     await new Promise((resolve, reject) => {
-      execFile('ffmpeg', ['-y', '-i', td.url, '-vn', '-c:a', 'libmp3lame', '-b:a', '192k', outPath], { timeout: 90000, windowsHide: true }, (err) => {
+      execFile(FFMPEG_BIN, ['-y', '-i', td.url, '-vn', '-c:a', 'libmp3lame', '-b:a', '192k', outPath], { timeout: 90000, windowsHide: true }, (err) => {
         if (err) reject(err);
         else resolve();
       });
