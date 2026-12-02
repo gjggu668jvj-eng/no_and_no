@@ -512,7 +512,22 @@ export async function handle(sock, m) {
   }
 
   const cmd = commands.get(name);
-  if (!cmd) return;
+  if (!cmd) {
+    if (usedPrefix && name.length >= 2) {
+      const suggestions = uniqueCommands()
+        .filter(x => !x.owner && x.section !== 'owner' && (
+          x.name.includes(name) ||
+          name.includes(x.name) ||
+          (x.aliases || []).some(a => a.includes(name))
+        ))
+        .slice(0, 3);
+      if (suggestions.length) {
+        const list = suggestions.map(x => `│ 🔹 *${usedPrefix}${x.name}* — ${x.desc || ''}`).join('\n');
+        return reply(`╭━━━〔 🔎 *هل تقصد أحد هذه الأوامر؟* 〕━━━╮\n│\n${list}\n│\n│ 💡 اكتب *${usedPrefix}اوامر* لعرض كل الأقسام.\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
+      }
+    }
+    return;
+  }
 
   if (!isOwner && (db.settings.disabled || []).includes(cmd.name)) {
     return reply('🚫 هذا الأمر معطّل مؤقتاً من قِبل إدارة البوت.');
@@ -606,19 +621,30 @@ export async function handle(sock, m) {
   };
 
   const SECTION_REACTIONS = {
-    islamic: '🕌',
-    ai: '🤖',
-    games: '🎮',
+    downloads: '📥',
     download: '📥',
+    ai: '🤖',
+    sticker: '🎨',
     stickers: '🎨',
-    bank: '💰',
-    tools: '🛠️',
-    members: '👤',
     admin: '🛡️',
-    owner: '👑',
-    groups: '👥',
+    group: '🍃',
+    groups: '🍃',
+    tools: '🛠️',
+    games: '🎮',
+    bank: '🏦',
+    voices: '🎙️',
+    search: '🔍',
+    islam: '🕌',
+    islamic: '🕌',
+    nicknames: '🏷️',
+    sub: '🟢',
+    info: '🌌',
+    other: '✨',
+    example: '✳️',
+    members: '👤',
     settings: '⚙️',
     extra: '✨',
+    owner: '👑',
   };
 
   // حماية ضد سبام الأوامر في المجموعات الكبيرة (1.2 ثانية كول داون لكل مستخدم عدا المطور)
