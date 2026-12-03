@@ -639,7 +639,7 @@ export async function handle(sock, m) {
     search: '🔍',
     islam: '🕌',
     islamic: '🕌',
-    nicknames: '🏷️',
+    future: '⚡',
     sub: '🟢',
     info: '🌌',
     other: '✨',
