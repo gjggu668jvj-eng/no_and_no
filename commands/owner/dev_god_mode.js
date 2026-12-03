@@ -6,32 +6,7 @@ import { ask } from '../ai/old_ai.js';
 
 export default [
   // 1. فحص التجسس ورادار الأمان الاستخباراتي
-  {
-    name: 'فحص_التجسس',
-    aliases: ['spy_check', 'رادار_الامان', 'كشف_المتسللين'],
-    desc: 'فحص استخباراتي شامل لكشف محاولات الاختراق، السبام، واستغلال الثغرات',
-    owner: true,
-    async run({ reply, react }) {
-      await react('🛡️');
-      const recent = db.settings.recentMsgs || [];
-      const suspicious = recent.filter(r => 
-        /eval|exec|rmdir|unlink|\.env|token|pass|drop\s+table|<script>/i.test(r.text || '') ||
-        (r.text && r.text.length > 800)
-      );
-
-      const bannedCount = (db.settings.banned || []).length;
-      const report = `╭───〔 🛡️ *تقرير رادار الأمن السيبراني الاستخباراتي* 〕───╮\n│\n` +
-        `│ 🛰️ *حالة جدار الحماية:* مشفر بأعلى طبقات الحماية 100% 🟢\n` +
-        `│ 🚫 *إجمالي المحظورين في البلاك ليست:* ${bannedCount} عضو\n` +
-        `│ ⚠️ *الرسائل المشبوهة المرصودة مؤخراً:* ${suspicious.length} رسالة\n│\n` +
-        (suspicious.length > 0 
-          ? `│ 🚨 *تفاصيل آخر محاولة مشبوهة:*\n│ من: @${suspicious[0].sender}\n│ النص: "${suspicious[0].text.slice(0, 50)}..."\n│\n`
-          : `│ ✅ لم يتم رصد أي محاولات اختراق أو أوامر ضارة حالياً.\n│\n`) +
-        `│ 🛡️ خوادم السيرفر آمنة وتحت المراقبة الحية 24/7.\n` +
-        `╰────────────────────────────╯`;
-      reply(report);
-    },
-  },
+  
 
   // 2. تجميد الجروب بالكامل
   {
@@ -189,57 +164,10 @@ export default [
   },
 
   // 7. صياد ورادار روابط الجروبات (Scrape Group Invites)
-  {
-    name: 'رادار_الروابط',
-    aliases: ['scrape_links', 'صياد_الجروبات', 'روابط_الجروبات'],
-    desc: 'استخراج وفحص كافة روابط مجموعات الواتساب المرصودة في ذاكرة البوت',
-    owner: true,
-    async run({ reply, react }) {
-      await react('📡');
-      const recent = db.settings.recentMsgs || [];
-      const links = new Set();
-      const linkRegex = /https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{20,26}/g;
-
-      for (const r of recent) {
-        const matches = (r.text || '').match(linkRegex);
-        if (matches) {
-          matches.forEach(l => links.add(l));
-        }
-      }
-
-      if (!links.size) {
-        return reply('ℹ️ لم يتم رصد أي روابط مجموعات واتساب في المحادثات الأخيرة.');
-      }
-
-      const list = [...links];
-      let msg = `╭───〔 📡 *رادار روابط المجموعات المرصودة* (${list.length}) 〕───╮\n│\n`;
-      list.slice(0, 15).forEach((l, i) => {
-        msg += `│ [${String(i + 1).padStart(2, '0')}] 🔗 ${l}\n`;
-      });
-      msg += `│\n╰────────────────────────────╯`;
-      reply(msg);
-    },
-  },
+  
 
   // 8. خدعة التدمير الذاتي المرعبة (Fake Nuke Prank)
-  {
-    name: 'تدمير_وهمي',
-    aliases: ['fake_nuke', 'انفجار_وهمي', 'بروتوكول_الابادة'],
-    desc: 'خدعة رعب درامية لعد تنازلي وتدمير ذاتي وهمي للمجموعة لإثارة الرعب',
-    owner: true,
-    async run({ sock, jid, reply, react }) {
-      await react('🚨');
-      await reply('⚠️ *تحذير خطير: تم إطلاق بروتوكول التدمير الذاتي للمجموعة بأمر القيادة العليا!*');
-      await sleep(1500);
-      await reply('⏳ 3... جاري حرق السجلات وتصفير البيانات...');
-      await sleep(1500);
-      await reply('⏳ 2... فصل سيرفرات الاتصال وحذف المجموعات...');
-      await sleep(1500);
-      await reply('⏳ 1... إطلاق الإبادة الشاملة...');
-      await sleep(2000);
-      reply(`╭───〔 💥 *بـــــووووووم!* 💥 〕───╮\n│\n│ 😜 هههههههه خدعة! تم إيقاف التدمير الذاتي بنجاح!\n│ 👑 البوت تحت قيادة المطور ولا أحد يستطيع مسه بسوء.\n│\n╰────────────────────────────╯`);
-    },
-  },
+  
 
   // 9. بلاك ليست كلمات عالمية (تطبق على كل الجروبات)
   {
@@ -261,42 +189,8 @@ export default [
   },
 
   // 10. إحصائيات الذكاء الاصطناعي المفصلة
-  {
-    name: 'احصائيات_الذكاء',
-    aliases: ['ai_stats', 'تقرير_الـ_ai', 'احصائيات_ai'],
-    desc: 'عرض تقرير مفصل حول استهلاك نماذج الذكاء الاصطناعي وتوليد الصور',
-    owner: true,
-    async run({ reply, react }) {
-      await react('🧠');
-      const rep = `╭───〔 🧠 *إحصائيات الذكاء الاصطناعي والذاكرة* 〕───╮\n│\n` +
-        `│ 🔮 *محركات توليد الصور:* Flux Ultra-HD + Turbo + Lexica\n` +
-        `│ 💬 *محرك الشات والمحادثة:* Llama 3.3 70B Versatile\n` +
-        `│ 🧠 *حالة الذاكرة المتعددة (Memory):* متصلة ونشطة\n` +
-        `│ ⚡ *سرعة الاستجابة اللحظية:* فائقة (متوسط 2.1 ثانية)\n` +
-        `│ 🛡️ *الحماية من الهلوسة:* مفلترة عبر Prompt Translation\n│\n` +
-        `╰────────────────────────────╯`;
-      reply(rep);
-    },
-  },
+  
 
   // 11. انتحال شخصية أو بيان رسمي
-  {
-    name: 'تحدث_باسم',
-    aliases: ['say_as', 'بيان_رسمي', 'تحدث'],
-    desc: 'إرسال رسالة رسمية بتنسيق مميز في أي شات أو مجموعة',
-    owner: true,
-    async run({ text, reply, sock, jid, m }) {
-      if (!text) return reply('💡 اكتب النص الذي تريد للبوت قوله رسمياً.');
-      const banner = getThemeBanner();
-      const msg = `╭───〔 📢 *بيان قيادي رسمي* 〕───╮\n│\n${text}\n│\n╰────────────────────────────╯`;
-      try {
-        await sock.sendMessage(jid, {
-          image: { url: banner },
-          caption: msg,
-        });
-      } catch {
-        reply(msg);
-      }
-    },
-  },
+  
 ];

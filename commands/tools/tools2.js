@@ -90,19 +90,7 @@ export default [
     },
   },
 
-  {
-    name: 'qr',
-    aliases: ['باركود', 'كود_qr', 'صنع_qr'],
-    desc: 'صناعة وتوليد كود QR عالي الدقة لأي نص أو رابط',
-    async run({ text, quotedText, send, reply, react }) {
-      const content = text || quotedText;
-      if (!content) return reply('💡 اكتب النص أو الرابط بعد الأمر.\nمثال: */qr https://google.com*');
-      await react('📱');
-      const url = `https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=15&data=${encodeURIComponent(content)}`;
-      const { buffer } = await getBuffer(url);
-      await send({ image: buffer, caption: `✅ *كود QR جاهز*\n📌 المحتوى: \`${content.slice(0, 100)}\`` });
-    },
-  },
+  
 
   {
     name: 'npm',

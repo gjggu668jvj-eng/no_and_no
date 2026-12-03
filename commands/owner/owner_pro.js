@@ -24,67 +24,13 @@ export default [
     },
   },
 
-  {
-    name: 'شوف_رسايل_الناس',
-    aliases: ['logs_recent', 'اخر_الرسايل'],
-    desc: 'عرض آخر التفاعلات والرسائل الواردة للبوت',
-    owner: true,
-    async run({ reply, react }) {
-      await react('📜');
-      const recent = db.settings.recentMsgs || [];
-      if (!recent.length) return reply('ℹ️ لا توجد سجلات رسائل حديثة مسجلة بعد.');
-      let t = `╭━━━〔 📜 *آخر رسائل المستخدمين* 〕━━━╮\n│\n`;
-      recent.slice(-10).reverse().forEach((r, i) => {
-        t += `│ [${i + 1}] @${r.sender}: "${r.text}"\n│     ↳ ⏱️ ${new Date(r.time).toLocaleTimeString('ar-EG')}\n`;
-      });
-      t += `│\n╰━━━━━━━━━━━━━━━━━━━━━━╯`;
-      reply(t, recent.map(r => r.sender + '@s.whatsapp.net'));
-    },
-  },
+  
 
-  {
-    name: 'وضع_الشبح',
-    aliases: ['ghost_mode', 'شبح'],
-    desc: 'تفعيل/إلغاء وضع الشبح (البوت خفي تماماً)',
-    owner: true,
-    async run({ reply, react }) {
-      db.settings.ghost = !db.settings.ghost;
-      save();
-      await react('👻');
-      reply(`╭━━━〔 👻 *وضع الشبح* 〕━━━╮\n│\n│ الحالة الآن: *${db.settings.ghost ? 'مُفعّل (خفي)' : 'مُعطّل (عادي)'}*\n│ 📌 في وضع الشبح، يعمل البوت بصمت تام دون إظهار أي مؤشرات.\n│\n╰━━━━━━━━━━━━━━━━━━━━━━╯`);
-    },
-  },
+  
 
-  {
-    name: 'غير_شخصية_البوت',
-    aliases: ['set_personality', 'شخصية_البوت'],
-    desc: 'تغيير أسلوب ردود البوت: ساخر، جاد، رومانسي، حكيم',
-    owner: true,
-    async run({ args, reply, react }) {
-      const mode = (args[0] || '').toLowerCase();
-      const valid = ['ساخر', 'جاد', 'رومانسي', 'حكيم', 'طبيعي'];
-      if (!valid.includes(mode)) {
-        return reply(`💡 اختر شخصية البوت:\n*/غير_شخصية_البوت ساخر*\nالمتاح: (${valid.join(' - ')})`);
-      }
-      db.settings.personality = mode;
-      save();
-      await react('🎭');
-      reply(`✅ تم تعيين شخصية البوت بنجاح إلى: *[ ${mode} ]*!`);
-    },
-  },
+  
 
-  {
-    name: 'وضع_التعلم',
-    aliases: ['learning_mode'],
-    desc: 'تفعيل/تعطيل ميزة تعلم البوت من إجابات المطور',
-    owner: true,
-    async run({ reply, react }) {
-      db.settings.learning = !db.settings.learning;
-      save();
-      await react('🧠');
-      reply(`🧠 وضع التعلم الذاتي الآن: *${db.settings.learning ? 'مُفعّل 🟢' : 'مُعطّل 🔴'}*`);
-    },
-  },
+  
 
   {
     name: 'انسخ_البوت',
@@ -108,72 +54,13 @@ export default [
     },
   },
 
-  {
-    name: 'زر_الطوارئ',
-    aliases: ['emergency', 'طوارئ'],
-    desc: 'إيقاف فوري لكافة الأوامر وإعلان وضع الاستراحة',
-    owner: true,
-    async run({ reply, react }) {
-      db.settings.emergency = !db.settings.emergency;
-      save();
-      await react('🚨');
-      if (db.settings.emergency) {
-        reply('🚨 *تم تفعيل زر الطوارئ!* البوت الآن في وضع النوم ولن يستجيب لأي عضو حتى يتم إلغاء الطوارئ.');
-      } else {
-        reply('🟢 *تم إلغاء زر الطوارئ!* البوت يعمل الآن بكامل طاقته لجميع الأعضاء.');
-      }
-    },
-  },
+  
 
-  {
-    name: 'مين_بيجرب_يخترقني',
-    aliases: ['breach_logs', 'سجل_المتطفلين'],
-    desc: 'عرض قائمة الأعضاء الذين حاولوا استخدام أوامر المطورين بدون إذن',
-    owner: true,
-    async run({ reply, react }) {
-      await react('🛡️');
-      const attempts = db.settings.hackAttempts || [];
-      if (!attempts.length) return reply('✅ لا توجد أي محاولات مشبوهة أو اختراق مسجلة!');
-      let t = `╭━━━〔 🚨 *سجل محاولات استخدام أوامر المطور* 〕━━━╮\n│\n`;
-      attempts.slice(-10).reverse().forEach((a, i) => {
-        t += `│ [${i + 1}] 👤 @${a.user}\n│     ↳ ⌨️ حاول كتابة: *${a.cmd}*\n│     ↳ ⏱️ ${new Date(a.time).toLocaleString('ar-EG')}\n`;
-      });
-      t += `│\n╰━━━━━━━━━━━━━━━━━━━━━━╯`;
-      reply(t, attempts.map(a => a.user + '@s.whatsapp.net'));
-    },
-  },
+  
 
-  {
-    name: 'حولني_لمطور',
-    aliases: ['add_dev', 'مطور_جديد'],
-    desc: 'إضافة مطور مساعد بصلاحيات: /حولني_لمطور @شخص',
-    owner: true,
-    async run({ target, args, reply, react }) {
-      if (!target) return reply('↩️ منشن الشخص الذي تريد ترقيته لمطور مساعد.');
-      const k = numOf(target);
-      db.settings.subDevs ??= [];
-      if (db.settings.subDevs.includes(k)) return reply('ℹ️ هذا العضو مطور بالفعل.');
-      db.settings.subDevs.push(k);
-      save();
-      await react('👑');
-      reply(`👑 تم تعيين @${k} مطوراً مساعداً في البوت بنجاح!`, [target]);
-    },
-  },
+  
 
-  {
-    name: 'اسحب_الصلاحية',
-    aliases: ['remove_dev'],
-    desc: 'سحب رتبة المطور المساعد: /اسحب_الصلاحية @شخص',
-    owner: true,
-    async run({ target, reply, react }) {
-      if (!target) return reply('↩️ منشن الشخص المراد سحب الصلاحية منه.');
-      const k = numOf(target);
-      db.settings.subDevs = (db.settings.subDevs || []).filter(x => x !== k);
-      save();
-      await react('🔻');
-      reply(`🔻 تم سحب صلاحيات المطور من @${k} بنجاح.`, [target]);
-    },
-  },
+  
 
   {
     name: 'وضع_الترند',
@@ -197,25 +84,7 @@ export default [
     },
   },
 
-  {
-    name: 'خلي_البوت_يتصل',
-    aliases: ['bot_call', 'اتصال_صوتي'],
-    desc: 'إرسال فويس نوت بصوت المطور للجروب أو الشخص',
-    owner: true,
-    async run({ text, sock, jid, m, reply, react }) {
-      if (!text) return reply('💡 اكتب الكلام الذي تريد أن يقوله البوت صوتياً.\nمثال: */خلي_البوت_يتصل السلام عليكم يا شباب منورين الجروب*');
-      await react('🎙️');
-      try {
-        const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(text.slice(0, 200))}&tl=ar&client=tw-ob`;
-        const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-        if (!r.ok) throw new Error('فشل جلب الصوت');
-        const buffer = Buffer.from(await r.arrayBuffer());
-        await safeSendAudio(sock, jid, buffer, { ptt: true }, m);
-      } catch (e) {
-        reply(`❌ فشل الاتصال الصوتي: ${e.message}`);
-      }
-    },
-  },
+  
 
   {
     name: 'توقع_المشكلة',
@@ -248,26 +117,7 @@ export default [
     },
   },
 
-  {
-    name: 'وضع_الواقع_المعزز',
-    aliases: ['ar_mode', 'فلتر_سينمائي'],
-    desc: 'تعديل الصور وتحويلها لستايل سينمائي أو كرتوني بالذكاء الاصطناعي',
-    owner: true,
-    async run({ text, quotedText, reply, react, sock, jid, m }) {
-      const q = text || quotedText || 'anime cyberpunk cinematic portrait';
-      await react('✨');
-      await reply('⏳ جاري إنشاء العمل الفني السينمائي بالواقع المعزز...');
-      try {
-        const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(q + ', masterpiece, photorealistic, 8k, unreal engine 5')}?width=800&height=800&nologo=true`;
-        await sock.sendMessage(jid, {
-          image: { url },
-          caption: `╭━━━〔 🎬 *وضع الواقع المعزز السينمائي* 〕━━━╮\n│\n│ 🎨 النمط: Cinematic Render\n│ 📝 الفكرة: ${q}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━╯`,
-        }, { quoted: m });
-      } catch (e) {
-        reply(`❌ فشل المعالجة: ${e.message}`);
-      }
-    },
-  },
+  
 
   {
     name: 'حدث_نفسك',
@@ -346,50 +196,11 @@ export default [
     },
   },
 
-  {
-    name: 'اقفل_البوت_للابد',
-    aliases: ['lock_bot'],
-    desc: 'قفل البوت بالكامل برمز سري لا يفتحه غيرك',
-    owner: true,
-    async run({ args, reply, react }) {
-      const pin = args[0];
-      if (!pin) return reply('💡 اكتب الرمز السري للقفل.\nمثال: */اقفل_البوت_للابد 1234*');
-      db.settings.lockPin = pin;
-      db.settings.locked = true;
-      save();
-      await react('🔒');
-      reply(`🔒 تم قفل البوت برمز سري بنجاح! لن يستجيب البوت لأي أمر حتى كتابة: */افتح_البوت ${pin}*`);
-    },
-  },
+  
 
-  {
-    name: 'افتح_البوت',
-    aliases: ['unlock_bot'],
-    desc: 'فتح قفل البوت بالرمز السري',
-    owner: true,
-    async run({ args, reply, react }) {
-      const pin = args[0];
-      if (pin !== db.settings.lockPin) return reply('❌ رمز PIN غير صحيح!');
-      db.settings.locked = false;
-      delete db.settings.lockPin;
-      save();
-      await react('🔓');
-      reply('🔓 تم فك قفل البوت بنجاح! البوت يعمل الآن بشكل طبيعي.');
-    },
-  },
+  
 
-  {
-    name: 'وضع_المالك_الوحيد',
-    aliases: ['sole_owner'],
-    desc: 'إلغاء كافة المطورين المساعدين وحصر التحكم بك وحدك',
-    owner: true,
-    async run({ reply, react }) {
-      db.settings.subDevs = [];
-      save();
-      await react('👑');
-      reply('👑 تم تفعيل وضع المالك الوحيد! تم عزل كافة المطورين المساعدين وحصر الصلاحيات بالكامل فيك وحدك.');
-    },
-  },
+  
 
   {
     name: 'غير_اسم_البوت_في_كل_مكان',
@@ -407,18 +218,7 @@ export default [
     },
   },
 
-  {
-    name: 'سجل_كل_حاجة',
-    aliases: ['full_logger'],
-    desc: 'تفعيل/إلغاء تسجيل كل رسالة وأمر في ملف تقرير يومي',
-    owner: true,
-    async run({ reply, react }) {
-      db.settings.fullLogging = !db.settings.fullLogging;
-      save();
-      await react('📝');
-      reply(`📝 وضع تسجيل كل حركة الآن: *${db.settings.fullLogging ? 'مُفعّل 🟢' : 'مُعطّل 🔴'}*`);
-    },
-  },
+  
 
   {
     name: 'استدعاء_طارئ',
@@ -453,76 +253,9 @@ export default [
   // ══════════════════════════════════════════════════════
   // 👑 نظام المطورين المساعدين المتقدم (مع إلزامية تحديد الصلاحيات أولاً)
   // ══════════════════════════════════════════════════════
-  {
-    name: 'رفع_مساعد',
-    aliases: ['add_assistant', 'ترقية_مساعد', 'تعيين_مساعد'],
-    desc: 'رفع مطور مساعد مع إلزامية تحديد الصلاحيات الممنوحة له أولاً',
-    owner: true,
-    async run({ args, target, reply, react }) {
-      const validPerms = ['بث', 'طرد', 'حظر', 'قفل', 'ريستارت', 'تحديث', 'كاملة'];
-      if (!target) {
-        return reply(`⚠️ *يرجى عمل منشن للمستخدم أو الرد على رسالته أو كتابة رقمه.*\n\n💡 مثال:\n*.رفع_مساعد @user بث طرد*\nأو\n*.رفع_مساعد 2010... كاملة*`);
-      }
+  
 
-      // استخراج الصلاحيات المكتوبة بعد المنشن أو الرقم
-      const givenPerms = args.filter(a => !a.startsWith('@') && !/^\d{7,15}$/.test(a.replace(/\D/g, ''))).map(p => p.toLowerCase());
-
-      // إذا لم يحدد الصلاحيات، يتم الرفض فوراً مع شرح الصلاحيات المتاحة
-      if (!givenPerms.length || !givenPerms.some(p => validPerms.includes(p))) {
-        return reply(`⛔ *خطأ: لا يمكن رفع المساعد بدون تحديد الصلاحيات أولاً!*\n\n` +
-          `📌 *الصلاحيات المتاحة للاختيار:*\n` +
-          `▫️ *بث* : إرسال رسائل إذاعية لكافة الجروبات\n` +
-          `▫️ *طرد* : طرد الأعضاء من المجموعات\n` +
-          `▫️ *حظر* : حظر المستخدمين من استخدام البوت\n` +
-          `▫️ *قفل* : قفل وفتح المجموعات\n` +
-          `▫️ *ريستارت* : إعادة تشغيل سيرفر البوت\n` +
-          `▫️ *تحديث* : سحب وتحديث الأوامر من جيت هاب\n` +
-          `▫️ *كاملة* : منح كافة الصلاحيات بدون قيود\n\n` +
-          `💡 *طريقة الاستخدام الصحيحة:*\n` +
-          `*/رفع_مساعد @user بث طرد*\n` +
-          `*/رفع_مساعد @user كاملة*`);
-      }
-
-      const assignedPerms = givenPerms.includes('كاملة') ? ['كاملة'] : [...new Set(givenPerms.filter(p => validPerms.includes(p)))];
-
-      db.settings.assistants ??= {};
-      db.settings.assistants[target] = {
-        perms: assignedPerms,
-        addedAt: Date.now(),
-      };
-      save();
-
-      await react('🎖️');
-      reply(`╭───〔 🎖️ *ترقية مطور مساعد جديد* 〕───╮\n│\n` +
-        `│ 👤 *المساعد:* @${target.split('@')[0]}\n` +
-        `│ 🔑 *الصلاحيات المحددة:* ${assignedPerms.map(p => `[${p}]`).join(' ')}\n` +
-        `│ 👑 *المُرقِّي:* مالك البوت\n│\n` +
-        `│ ⚡ أصبح للمساعد حق استخدام الأوامر المخصصة لصلاحياته فقط.\n` +
-        `╰────────────────────────────╯`, [target]);
-    },
-  },
-
-  {
-    name: 'سحب_مساعد',
-    aliases: ['remove_assistant', 'تنزيل_مساعد', 'طرد_مساعد'],
-    desc: 'سحب رتبة المطور المساعد وإلغاء كافة صلاحياته فوراً',
-    owner: true,
-    async run({ target, reply, react }) {
-      if (!target) return reply('💡 يرجى عمل منشن للمساعد أو كتابة رقمه لسحب الرتبة منه.');
-      if (!db.settings.assistants || !db.settings.assistants[target]) {
-        return reply('ℹ️ هذا المستخدم ليس مطوراً مساعداً في البوت أصلاً.');
-      }
-
-      delete db.settings.assistants[target];
-      save();
-
-      await react('🗑️');
-      reply(`╭───〔 🗑️ *سحب رتبة المساعد* 〕───╮\n│\n` +
-        `│ 👤 *المستخدم:* @${target.split('@')[0]}\n` +
-        `│ ❌ *الحالة:* تم تجريده من كافة الصلاحيات بنجاح.\n│\n` +
-        `╰────────────────────────────╯`, [target]);
-    },
-  },
+  
 
   {
     name: 'تقرير_النظام',
@@ -563,72 +296,11 @@ export default [
     },
   },
 
-  {
-    name: 'تنظيف_الذاكرة',
-    aliases: ['clean_ram', 'تفريغ_الكاش', 'تفريغ_الرام'],
-    desc: 'تفريغ الذاكرة المؤقتة ومسح الملفات المؤقتة لتسريع البوت فورياً',
-    owner: true,
-    async run({ reply, react }) {
-      await react('🧹');
-      const os = await import('os');
-      const tmp = os.tmpdir();
-      let cleaned = 0;
-      try {
-        if (global.gc) {
-          global.gc();
-        }
-      } catch {}
+  
 
-      try {
-        const botTmp = path.join(tmp, 'no-and-no-bot');
-        if (fs.existsSync(botTmp)) {
-          const files = fs.readdirSync(botTmp);
-          for (const f of files) {
-            try {
-              fs.rmSync(path.join(botTmp, f), { force: true });
-              cleaned++;
-            } catch {}
-          }
-        }
-      } catch {}
+  
 
-      const mem = (process.memoryUsage().rss / 1024 / 1024).toFixed(1);
-      reply(`╭───〔 🧹 *تنظيف الذاكرة المؤقتة* 〕───╮\n│\n│ ✅ تم تنظيف الملفات المؤقتة (${cleaned} ملف)!\n│ ⚡ استهلاك الرام الحالي: *${mem} MB*\n│ 🚀 البوت يعمل الآن بأعلى استقرار وسرعة.\n│\n╰────────────────────────────╯`);
-    },
-  },
-
-  {
-    name: 'فك_حظر_عام',
-    aliases: ['ungban', 'الغاء_حظر_عام'],
-    desc: 'فك الحظر العام عن مستخدم وإعادة صلاحيته لاستخدام البوت',
-    owner: true,
-    async run({ target, reply, react }) {
-      if (!target) return reply('💡 يرجى منشن المستخدم أو كتابة رقمه لفك الحظر عنه.');
-      db.settings.banned ??= [];
-      db.settings.banned = db.settings.banned.filter(x => x !== target);
-      save();
-      await react('✅');
-      reply(`✅ تم فك الحظر العام عن @${target.split('@')[0]} بنجاح!`, [target]);
-    },
-  },
-
-  {
-    name: 'المحظورين_عاما',
-    aliases: ['banned_list', 'قائمة_المحظورين'],
-    desc: 'عرض قائمة كافة المستخدمين المحظورين عاماً من البوت',
-    owner: true,
-    async run({ reply, react }) {
-      await react('📜');
-      const list = db.settings.banned || [];
-      if (!list.length) return reply('ℹ️ لا يوجد أي مستخدم محظور عاماً حالياً.');
-      let t = `╭───〔 🚫 *قائمة المحظورين عاماً* (${list.length}) 〕───╮\n│\n`;
-      list.forEach((jid, i) => {
-        t += `│ [0${i + 1}] @${jid.split('@')[0]}\n`;
-      });
-      t += `│\n╰────────────────────────────╯`;
-      reply(t, list);
-    },
-  },
+  
 
   // ══════════════════════════════════════════════════════
   // 🎛️ أدوات التحكم الشامل والسيادة الكاملة للمطور
@@ -669,39 +341,9 @@ export default [
     },
   },
 
-  {
-    name: 'قفل_الاوامر',
-    aliases: ['disable_cmd', 'تعطيل_امر'],
-    desc: 'تعطيل أمر معين مؤقتاً ومنع الأعضاء من استخدامه: .قفل_الاوامر بنك',
-    owner: true,
-    async run({ args, reply, react }) {
-      const cmdName = (args[0] || '').toLowerCase().replace(/^[./!#]/, '');
-      if (!cmdName) return reply('💡 اكتب اسم الأمر الذي تريد تعطيله.\nمثال: *.قفل_الاوامر سرقة*');
-      db.settings.disabled ??= [];
-      if (!db.settings.disabled.includes(cmdName)) {
-        db.settings.disabled.push(cmdName);
-        save();
-      }
-      await react('🔒');
-      reply(`🔒 تم تعطيل الأمر *${cmdName}* بنجاح! لن يتمكن الأعضاء من استخدامه حتى يتم فتحه.`);
-    },
-  },
+  
 
-  {
-    name: 'فتح_الاوامر',
-    aliases: ['enable_cmd', 'تفعيل_امر'],
-    desc: 'إعادة تفعيل أمر كان معطلاً',
-    owner: true,
-    async run({ args, reply, react }) {
-      const cmdName = (args[0] || '').toLowerCase().replace(/^[./!#]/, '');
-      if (!cmdName) return reply('💡 اكتب اسم الأمر لإلغاء تعطيله.');
-      db.settings.disabled ??= [];
-      db.settings.disabled = db.settings.disabled.filter(c => c !== cmdName);
-      save();
-      await react('🔓');
-      reply(`🔓 تم إعادة تفعيل الأمر *${cmdName}* بنجاح! أصبح متاحاً الآن.`);
-    },
-  },
+  
 
   {
     name: 'تعديل_رصيد',

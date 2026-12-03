@@ -349,28 +349,7 @@ export default [
   },
 
   // 10. تخيل لوجو (Logo Maker)
-  {
-    name: 'تخيل_لوجو',
-    aliases: ['صمم_لوجو', 'شعار_ai'],
-    desc: 'تصميم لوجو وشعار احترافي لشركتك أو قناتك بالذكاء الاصطناعي',
-    async run({ text, quotedText, reply, react, sock, jid, m }) {
-      const q = text || quotedText;
-      if (!q) return reply('💡 اكتب فكرة الشعار.\nمثال: */تخيل_لوجو صقر فضي عصري لفريق ألعاب إلكترونية*');
-      await react('💎');
-      await reply('⏳ جاري ابتكار الشعار الاحترافي...');
-
-      try {
-        const { buffer, prompt, engine } = await generateImageUniversal(q, 'modern minimalist vector logo design, clean lines, professional branding, flat aesthetic, white background');
-        await sock.sendMessage(jid, {
-          image: buffer,
-          caption: `╭───〔 💎 *Logo Design AI* 〕───╮\n│\n│ 🏷️ *الفكرة:* ${q}\n│ ⚡ *النمط:* Minimalist Vector Logo\n│\n╰────────────────────────────╯`,
-        }, { quoted: m });
-        await react('✅');
-      } catch (e) {
-        reply(`❌ فشل التوليد: ${e.message}`);
-      }
-    },
-  },
+  
 
   // 11. مصحح الأكواد البرمجية
   {
@@ -422,18 +401,5 @@ export default [
   },
 
   // 15. ترجمة ذكية بسياق احترافي
-  {
-    name: 'ترجم_ذكي',
-    aliases: ['ai_trans', 'ترجمة_سياقية'],
-    desc: 'ترجمة احترافية تراعي المعنى البلاغي والسياق الثقافي',
-    async run({ text, quotedText, reply, react }) {
-      const q = text || quotedText;
-      if (!q) return need(reply, '/ترجم_ذكي Break a leg!');
-      await react('🌐');
-      const sys = `أنت مترجم فوري محترف. ترجم العبارة بدقة وسياق طبيعي، وإذا كانت مثلاً شعبياً أو مصطلحاً idiomatic اشرح معناه المقصود.`;
-      const ans = await ask(sys, q);
-      reply(`╭───〔 🌐 *الترجمة السياقية الذكية* 〕───╮\n\n${ans}\n\n╰────────────────────────────╯`);
-      await react('✅');
-    },
-  },
+  
 ];

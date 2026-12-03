@@ -9,33 +9,7 @@ import { getStoredMessage } from '../../lib/message_store.js';
 
 export default [
   // 1. تلخيص الروابط والمقالات والفيديوهات بالذكاء الاصطناعي
-  {
-    name: 'لخص',
-    aliases: ['تلخيص', 'summary', 'summarize'],
-    desc: 'تلخيص أي نص طويل أو مقال أو رابط موقع بالذكاء الاصطناعي بنقاط واضحة',
-    usage: ['.لخص <النص أو الرابط المطلوب تلخيصه>'],
-    async run({ sock, jid, m, text, quotedText, reply, react }) {
-      const q = (text || quotedText || '').trim();
-      if (!q) return reply('💡 *طريقة الاستخدام:*\nاكتب بعد الأمر النص أو الرابط المراد تلخيصه:\n*.لخص هذا المقال عن الذكاء الاصطناعي...*');
-
-      await react('📑');
-      await reply('⏳ *جاري قراءة المحتوى وتلخيصه بذكاء عبر NO & NO AI...*');
-
-      try {
-        const prompt = `قم بتلخيص هذا المحتوى بطريقة احترافية باللغة العربية على شكل نقاط رئيسية مبسطة وخلاصة مركزة:\n\n${q}`;
-        const aiRes = await queryCustomAI(jid, prompt, '2');
-        const summaryText = aiRes.response || 'تعذر استخراج الخلاصة، يرجى التأكد من وضوح النص.';
-
-        return reply(
-          `📑 *[خلاصة وتلخيص الذكاء الاصطناعي • NO & NO]* ⚡\n\n` +
-          `${summaryText}\n\n` +
-          `✨ *تم التلخيص بواسطة محرك NO & NO AI الذكي.*`
-        );
-      } catch (e) {
-        return reply('❌ تعذر إتمام التلخيص: ' + e.message);
-      }
-    }
-  },
+  
 
   // 2. تحويل العملات والذهب والعملات الرقمية الحية
   {
@@ -122,32 +96,7 @@ export default [
   },
 
   // 4. كاشف الرسائل المحذوفة في الشات
-  {
-    name: 'كاشف_الحذف',
-    aliases: ['المحذوف', 'مسترجع_المحذوف', 'antidelete_check'],
-    desc: 'معاينة واسترجاع الرسالة المحذوفة الأخيرة في الشات بالرد عليها',
-    usage: ['رد على رسالة ملغية أو محذوفة واكتب: .كاشف_الحذف'],
-    async run({ quoted, reply, react }) {
-      if (!quoted || !quoted.id) {
-        return reply('💡 قم بالرد على إشعار الرسالة المحذوفة لمعرفة محتواها ومن قام بحذفها.');
-      }
-
-      await react('🕵️');
-      const stored = getStoredMessage(quoted.id);
-
-      if (!stored) {
-        return reply('ℹ️ عذراً، هذه الرسالة تم حذفها قبل أن يتمكن السيرفر من أرشفتها في الذاكرة المؤقتة.');
-      }
-
-      return reply(
-        `🕵️ *[كاشف الرسائل المحذوفة • NO & NO]* 🔍\n\n` +
-        `👤 *مرسل الرسالة الأصلي:* @${stored.participant ? stored.participant.split('@')[0] : 'غير معروف'}\n` +
-        `📝 *المحتوى المسترجع:* \n"${stored.text || '[ملف وسائط/صورة/صوت]'}"\n` +
-        `⏰ *وقت الإرسال:* ${new Date(stored.timestamp).toLocaleTimeString('ar-EG')}`,
-        stored.participant ? [stored.participant] : []
-      );
-    }
-  },
+  
 
   // 6. رادار المجموعات المتطور 2026
   {

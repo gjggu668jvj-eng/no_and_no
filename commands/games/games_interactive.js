@@ -68,24 +68,7 @@ export default [
     },
   },
 
-  {
-    name: 'تفكيك',
-    aliases: ['unscramble', 'فكك'],
-    desc: 'لعبة تفكيك الكلمة إلى حروف منفصلة',
-    group: true,
-    async run({ jid, reply, react }) {
-      const word = rand(WORDS_TO_UNSCRAMBLE);
-      const broken = word.split('').join(' ');
-      games.set(jid, {
-        type: 'trivia',
-        answers: [broken, word.split('').join('-'), word.split('').join(',')],
-        until: Date.now() + 60000,
-        prize: randInt(150, 300),
-      });
-      await react('🧩');
-      reply(`╭━━━〔 🧩 *لعبة تفكيك الكلمات* 〕━━━╮\n│\n│ 🔤 فكك الكلمة التالية بحروف مفصولة بمسافة:\n│ 👉 *[ ${word} ]*\n│\n│ 💡 اكتب الحروف مفصولة في الشات، مثال: "ك ت ا ب"\n│ 💰 الجائزة: *150 - 300* 💵\n│ ⏳ الوقت: دقيقة واحدة\n│\n╰━━━━━━━━━━━━━━━━━━━━━╯`);
-    },
-  },
+  
 
   {
     name: 'خمن_الايموجي',

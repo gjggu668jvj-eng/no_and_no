@@ -150,80 +150,10 @@ export default [
   },
 
   // 5. درع فحص أمان الروابط والنصوص المشبوهة
-  {
-    name: 'فحص_امان',
-    aliases: ['فحص_رابط', 'حماية_2030', 'link_scan'],
-    desc: 'فحص أمان أي رابط أو رسالة مشبوهة ضد التصيد والاختراق',
-    usage: ['.فحص_امان <الرابط أو النص>'],
-    async run({ text, quotedText, reply, react }) {
-      const q = (text || quotedText || '').trim();
-      if (!q) return reply('🛡️ أرسل الرابط أو الرسالة المشبوهة بعد الأمر لفحصها أمنياً:\n*.فحص_امان https://example.com*');
-
-      await react('🛡️');
-      const suspiciousPatterns = [
-        /bit\.ly|tinyurl|t\.co|rb\.gy/i,
-        /free[-_]?nitro|claim[-_]?prize|win[-_]?iphone|login[-_]?verify|bank[-_]?update/i,
-        /ngrok|trycloudflare|serveo/i,
-        /@.*@/
-      ];
-
-      const hasHttp = /https?:\/\//i.test(q);
-      const isHttps = /https:\/\//i.test(q);
-      const warnings = [];
-
-      if (hasHttp && !isHttps) warnings.push('⚠️ الرابط يستخدم بروتوكول HTTP غير المشفر.');
-      if (suspiciousPatterns[0].test(q)) warnings.push('⚠️ يحتوي على رابط مختصر قد يخفي الوجهة الحقيقية.');
-      if (suspiciousPatterns[1].test(q)) warnings.push('🚨 يحتوي على كلمات شائعة في هجمات التصيد والاحتيال!');
-      if (suspiciousPatterns[2].test(q)) warnings.push('🚨 نفق استضافة مؤقت غالباً ما يُستخدم في صفحات الاختراق.');
-      if (suspiciousPatterns[3].test(q)) warnings.push('⚠️ تنسيق رابط مخادع يحتوي على رموز إعادة توجيه.');
-
-      const score = Math.max(10, 100 - warnings.length * 25);
-      const status = score >= 80 ? '🟢 آمن مبدئياً' : score >= 50 ? '🟡 مشبوه - توخَّ الحذر' : '🔴 خطير جداً - لا تفتحه!';
-
-      let msg =
-        `╭━━━〔 🛡️ *درع الفحص السيبراني 2030* 〕━━━╮\n` +
-        `│\n` +
-        `│ 🔍 *التقييم العام:* ${status}\n` +
-        `│ 📊 *مؤشر الأمان:* ${score}%\n` +
-        `│\n`;
-
-      if (warnings.length) {
-        msg += `│ 📋 *الملاحظات المكتشفة:*\n`;
-        warnings.forEach(w => { msg += `│ ${w}\n`; });
-      } else {
-        msg += `│ ✅ لم يتم رصد أي مؤشرات تصيد أو أنماط خطرة معروفة.\n`;
-      }
-      msg += `│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
-
-      return reply(msg);
-    }
-  },
+  
 
   // 6. المترجم الكمي السياقي 2030
-  {
-    name: 'مترجم_كمي',
-    aliases: ['ترجمة_احترافية', 'qtranslate'],
-    desc: 'ترجمة سياقية احترافية فائقة الدقة لأي نص مع الحفاظ على المعنى والأسلوب',
-    usage: ['.مترجم_كمي <اللغة المطلوبة> | <النص>'],
-    async run({ jid, text, quotedText, reply, react }) {
-      const q = (text || quotedText || '').trim();
-      if (!q) {
-        return reply('🌐 *المترجم الكمي 2030:*\nاكتب اللغة والنص بهذا الشكل:\n*.مترجم_كمي إنجليزي | أهلاً بك في مستقبل الذكاء الاصطناعي*\nأو رد على رسالة واكتب: *.مترجم_كمي عربي*');
-      }
-      await react('🌐');
-      try {
-        const prompt = `ترجم النص التالي بدقة واحترافية عالية مع الحفاظ على السياق (إذا لم تُحدد لغة الهدف فترجم للعربية، وإذا كان عربياً فترجم للإنجليزية):\n\n${q}`;
-        const res = await queryCustomAI(jid, prompt, '2');
-        return reply(
-          `╭━━━〔 🌐 *المترجم الكمي 2030* 〕━━━╮\n\n` +
-          `${res?.text || 'تعذر إتمام الترجمة.'}\n\n` +
-          `╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯`
-        );
-      } catch (e) {
-        return reply('❌ خطأ في الترجمة: ' + e.message);
-      }
-    }
-  },
+  
 
   // 7. مهندس البرمجة الذكي 2030
   {

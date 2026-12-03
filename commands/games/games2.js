@@ -27,15 +27,7 @@ function drawXO(board) {
 }
 
 export default [
-  { name: 'اكس_او', aliases: ['xo', 'tictactoe'], desc: 'إكس أو ضد عضو: /اكس_او @الخصم', group: true,
-    async run({ jid, sender, target, reply }) {
-      if (xo.has(jid)) return reply('ℹ️ فيه لعبة إكس أو شغالة في الجروب ده بالفعل.');
-      if (!target) return reply('↩️ منشن اللي عايز تلعب معاه.\nمثال: /اكس_او @صديقك');
-      if (numOf(target) === numOf(sender)) return reply('😅 مينفعش تلعب مع نفسك.');
-      xo.set(jid, { board: Array(9).fill(null), turn: sender, players: [sender, target], until: Date.now() + 300000 });
-      reply(`❌⭕ *إكس أو*\n\n@${numOf(sender)} ضد @${numOf(target)}\n\n${drawXO(Array(9).fill(null))}\n\nدور @${numOf(sender)}! العب بـ: /حط <1-9>`,
-        [sender, target]);
-    } },
+  
 
   { name: 'حط', aliases: ['move'], desc: 'لعب خانة في إكس أو: /حط 5', group: true,
     async run({ jid, sender, args, reply }) {

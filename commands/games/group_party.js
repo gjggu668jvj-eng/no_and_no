@@ -42,84 +42,10 @@ const CONFESSIONS = [
 
 export default [
   // 1. Marry Command
-  {
-    name: 'زواج_لعبة',
-    aliases: ['party_marry', 'جواز_حفلة'],
-    category: 'games',
-    group: true,
-    desc: 'طلب زواج من عضو في الجروب: /زواج @عضو',
-    async run({ sender, target, reply, react }) {
-      if (!target) {
-        return reply('💍 منشن الشخص أو رد على رسالته عشان تطلب إيده للجواز!\nمثال: */زواج @عضو*');
-      }
-
-      if (target === sender) {
-        return reply('😂 عايز تتجوز نفسك؟! النرجسية ملهاش حل عندك!');
-      }
-
-      const senderSpouse = marriages.get(sender);
-      if (senderSpouse) {
-        return reply(`⚠️ أنت متزوج بالفعل من @${numOf(senderSpouse)}! اطلب الطلاق الأول بـ */طلاق*.`, [senderSpouse]);
-      }
-
-      const targetSpouse = marriages.get(target);
-      if (targetSpouse) {
-        return reply(`💔 للأسف @${numOf(target)} متزوج بالفعل من @${numOf(targetSpouse)}!`, [target, targetSpouse]);
-      }
-
-      // Marry them!
-      marriages.set(sender, target);
-      marriages.set(target, sender);
-
-      const contract =
-`💒 ━━━〔 عقد قران رسمي 〕━━━ 💍
-بارك الله لهما وجمع بينهما في خير! 🎉
-
-🤵 *العريس / الشريك الأول:* @${numOf(sender)}
-👰 *العروس / الشريك الثاني:* @${numOf(target)}
-
-📜 *الشروط المتفق عليها:*
-1. ممنوع الخيانة أو التكلم في الخاص مع حد تاني!
-2. المصاريف والفلوس في البنك بالنص.
-3. النكد متبادل بالتساوي 50/50.
-
-مبروك للعروسين ولولولولولييييي! 🥳💃🕺
-(لإنهاء العلاقة اكتب */طلاق*)`;
-
-      await react('💍');
-      reply(contract, [sender, target]);
-    }
-  },
+  
 
   // 2. Divorce Command
-  {
-    name: 'طلاق_لعبة',
-    aliases: ['party_divorce'],
-    category: 'games',
-    group: true,
-    desc: 'إنهاء الزواج والطلاق في الجروب: /طلاق',
-    async run({ sender, reply, react }) {
-      const spouse = marriages.get(sender);
-
-      if (!spouse) {
-        return reply('🤷‍♂️ أنت مش متجوز أصلاً يا سينجل يا بائس!');
-      }
-
-      marriages.delete(sender);
-      marriages.delete(spouse);
-
-      const text =
-`💔 ━━━〔 وثيقة الطلاق الرسمية 〕━━━ ⚖️
-تم الانفصال والطلاق بين:
-🥀 @${numOf(sender)}
-🥀 @${numOf(spouse)}
-
-يا ريت محدش يجيب سيرة التاني في الجروب، وكل واحد يشوف حاله! 🚪🏃‍♂️💨`;
-
-      await react('💔');
-      reply(text, [sender, spouse]);
-    }
-  },
+  
 
   // 3. Spouse Status Command
   {

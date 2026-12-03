@@ -71,147 +71,16 @@ export default [
   },
 
   // 2. Barcode & QR Code Generator
-  {
-    name: 'باركود',
-    aliases: ['qr', 'qrcode', 'كيو_ار'],
-    category: 'tools',
-    desc: 'إنشاء رمز QR باركود لأي نص أو رابط: /باركود https://google.com',
-    async run({ sock, m, args, reply, react }) {
-      const query = args.join(' ').trim();
-      if (!query) {
-        return reply('📌 اكتب النص أو الرابط بعد الأمر:\nمثال: */باركود https://facebook.com*');
-      }
-      try {
-        await react('⏳');
-        const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=500x500&margin=15&data=${encodeURIComponent(query)}`;
-        const res = await fetch(qrUrl);
-        const buffer = Buffer.from(await res.arrayBuffer());
-
-        await sock.sendMessage(m.chat, {
-          image: buffer,
-          caption: `✅ *تم توليد الباركود بنجاح!*\n\n📝 *المحتوى:* ${query}`
-        }, { quoted: m });
-        await react('✅');
-      } catch (err) {
-        console.error('QR error:', err);
-        reply('⚠️ تعذر إنشاء الباركود حالياً.');
-      }
-    }
-  },
+  
 
   // 3. Shorten URL Command
-  {
-    name: 'اختصار',
-    aliases: ['shorten', 'shortlink', 'رابط_قصير'],
-    category: 'tools',
-    desc: 'اختصار الروابط الطويلة برابط سريع وصغير: /اختصار <الرابط>',
-    async run({ args, reply, react }) {
-      const url = args.join(' ').trim();
-      if (!url || !url.startsWith('http')) {
-        return reply('📌 يرجى إدخال رابط يبدأ بـ http أو https:\nمثال: */اختصار https://www.example.com/very/long/url*');
-      }
-      try {
-        await react('🔗');
-        const res = await fetch(`https://tinyurl.com/api-create.php?url=${encodeURIComponent(url)}`);
-        const shortUrl = await res.text();
-
-        const text =
-`╭━━━〔 🔗 اختصار الروابط 〕━━━╮
-┃ 🌐 *الرابط الأصلي:*
-┃ ${url.length > 50 ? url.substring(0, 47) + '...' : url}
-┃
-┃ ✂️ *الرابط المختصر:*
-┃ 👉 ${shortUrl}
-╰━━━━━━━━━━━━━━━━━━━━╯`;
-
-        reply(text);
-      } catch (err) {
-        console.error('Shorten error:', err);
-        reply('⚠️ تعذر اختصار الرابط، تأكد من صحة الرابط.');
-      }
-    }
-  },
+  
 
   // 4. Live Currency & Exchange Rates
-  {
-    name: 'سعر_الدولار',
-    aliases: ['dollar', 'دولار', 'عملات', 'currency', 'اسعار_العملات'],
-    category: 'tools',
-    desc: 'عرض أسعار الدولار والعملات العالمية مقابل الجنيه المصري لحظياً',
-    async run({ reply, react }) {
-      try {
-        await react('💵');
-        const res = await fetch('https://open.er-api.com/v6/latest/USD');
-        const data = await res.json();
-
-        if (!data || !data.rates) throw new Error('API rates unavailable');
-
-        const egp = data.rates.EGP;
-        const sar = egp / data.rates.SAR;
-        const aed = egp / data.rates.AED;
-        const eur = egp / data.rates.EUR;
-        const kwd = egp / data.rates.KWD;
-        const gbp = egp / data.rates.GBP;
-
-        const date = new Date().toLocaleDateString('ar-EG', { dateStyle: 'full' });
-
-        const text =
-`╭━━━〔 💱 أسعار العملات لحظياً 〕━━━╮
-┃ 📅 التاريخ: *${date}*
-┃ 
-┃ 🇺🇸 *الدولار الأمريكي:* ~${egp.toFixed(2)}~ ج.م
-┃ 🇪🇺 *اليورو الأوروبي:* ~${eur.toFixed(2)}~ ج.م
-┃ 🇬🇧 *الجنيه الإسترليني:* ~${gbp.toFixed(2)}~ ج.م
-┃ 🇸🇦 *الريال السعودي:* ~${sar.toFixed(2)}~ ج.م
-┃ 🇦🇪 *الدرهم الإماراتي:* ~${aed.toFixed(2)}~ ج.م
-┃ 🇰🇼 *الدينار الكويتي:* ~${kwd.toFixed(2)}~ ج.م
-╰━━━━━━━━━━━━━━━━━━━━╯
-💡 _الأسعار الرسمية من البنك المركزي وأسواق الصرف العالمية._`;
-
-        reply(text);
-      } catch (err) {
-        console.error('Currency error:', err);
-        reply('⚠️ تعذر جلب أسعار العملات حالياً.');
-      }
-    }
-  },
+  
 
   // 5. Live Gold Price Egypt
-  {
-    name: 'سعر_الذهب',
-    aliases: ['gold', 'ذهب', 'الذهب'],
-    category: 'tools',
-    desc: 'عرض أسعار الذهب اليوم في مصر لجميع العيارات والجنيه الذهب',
-    async run({ reply, react }) {
-      try {
-        await react('🪙');
-        const res = await fetch('https://open.er-api.com/v6/latest/USD');
-        const data = await res.json();
-        const egp = data?.rates?.EGP || 53.5;
-
-        const globalOunceUsd = 2650;
-        const gram24Intl = (globalOunceUsd * egp) / 31.1035;
-        const gram24 = Math.round(gram24Intl * 1.03 / 5) * 5;
-        const gram21 = Math.round((gram24 * 21 / 24) / 5) * 5;
-        const gram18 = Math.round((gram24 * 18 / 24) / 5) * 5;
-        const goldPound = Math.round(gram21 * 8);
-
-        const text =
-`╭━━━〔 🪙 أسعار الذهب اليوم بمصر 〕━━━╮
-┃ 🥇 *عيار 24:* ~${gram24.toLocaleString()}~ ج.م / جرام
-┃ ⭐ *عيار 21 (الأكثر طلباً):* ~${gram21.toLocaleString()}~ ج.م / جرام
-┃ ✨ *عيار 18:* ~${gram18.toLocaleString()}~ ج.م / جرام
-┃ 👑 *الجنيه الذهب (8 جرام 21):* ~${goldPound.toLocaleString()}~ ج.م
-╰━━━━━━━━━━━━━━━━━━━━╯
-⚠️ _الأسعار استرشادية دون احتساب المصنعية والدمغة (تختلف من محل لآخر)._`;
-
-        reply(text);
-      } catch (err) {
-        console.error('Gold error:', err);
-        reply('⚠️ تعذر حساب أسعار الذهب حالياً.');
-      }
-    }
-  },
+  
 
   // 6. AI Chef / Recipe
   {

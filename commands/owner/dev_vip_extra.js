@@ -8,43 +8,7 @@ import { numOf, sleep } from '../../lib/utils.js';
 
 export default [
   // 1. قياس سرعة السيرفر والبينج ومواصفات الأداء
-  {
-    name: 'سرعة',
-    aliases: ['speed', 'ping', 'بينج', 'السرعة'],
-    desc: 'قياس دقيق لسرعة استجابة البوت والبينج ومواصفات المعالج والذاكرة',
-    owner: true,
-    async run({ sock, jid, reply, react }) {
-      await react('⚡');
-      const start = Date.now();
-      const mem = process.memoryUsage();
-      const ramUsed = (mem.rss / 1024 / 1024).toFixed(2);
-      const heapUsed = (mem.heapUsed / 1024 / 1024).toFixed(2);
-      const totalRam = (os.totalmem() / 1024 / 1024 / 1024).toFixed(1);
-      const freeRam = (os.freemem() / 1024 / 1024 / 1024).toFixed(1);
-      const cpus = os.cpus();
-      const cpuModel = cpus.length > 0 ? cpus[0].model.trim() : 'Unknown';
-      const uptimeSec = Math.floor(process.uptime());
-      const hours = Math.floor(uptimeSec / 3600);
-      const mins = Math.floor((uptimeSec % 3600) / 60);
-      const secs = uptimeSec % 60;
-
-      const ping = Date.now() - start;
-
-      const report = `╭───〔 ⚡ *تقرير سرعة واستقرار سيرفر NO & NO* 〕───╮
-│
-│ 🚀 *زمن الاستجابة (Ping):* ${ping}ms
-│ 🧠 *استهلاك الذاكرة (RAM):* ${ramUsed} MB (Heap: ${heapUsed} MB)
-│ 💾 *إجمالي ذاكرة الجهاز:* ${totalRam} GB (متاح: ${freeRam} GB)
-│ ⚙️ *المعالج (CPU):* ${cpuModel} (${cpus.length} Core)
-│ ⏱️ *وقت التشغيل المتواصل:* ${hours}س ${mins}د ${secs}ث
-│ 🌐 *بيئة التشغيل:* Node.js ${process.version} (${process.platform} ${process.arch})
-│ 📦 *إجمالي الأوامر النشطة:* ${uniqueCommands().length} أمر
-│ 🛡️ *الحالة العامة:* فائقة الاستقرار (100% Online) 🟢
-│
-╰────────────────────────────────╯`;
-      reply(report);
-    },
-  },
+  
 
   // 2. إذاعة خاصة لجميع الأعضاء المسجلين في المحادثات الفردية
   {
@@ -233,36 +197,8 @@ export default [
   },
 
   // 10. تفريغ الكاش ومخلفات الذاكرة
-  {
-    name: 'تصفير_الكاش',
-    aliases: ['clearmedia', 'تنظيف_الذاكرة', 'مسح_المؤقت'],
-    desc: 'مسح الملفات المؤقتة وتفريغ كاش الذاكرة لتسريع استجابة السيرفر',
-    owner: true,
-    async run({ reply, react }) {
-      await react('🧹');
-      const before = (process.memoryUsage().rss / 1024 / 1024).toFixed(1);
-      if (global.gc) {
-        try { global.gc(); } catch {}
-      }
-      const after = (process.memoryUsage().rss / 1024 / 1024).toFixed(1);
-
-      reply(`🧹 *تم تنظيف الكاش والذاكرة بنجاح!*\n\n📉 قبل التنظيف: ${before} MB\n📈 بعد التنظيف: ${after} MB\n⚡ تم تحرير الذاكرة وتسريع استجابة السيرفر.`);
-    },
-  },
+  
 
   // 11. إعادة تشغيل السيرفر بأمان
-  {
-    name: 'اعادة_تشغيل',
-    aliases: ['reboot', 'restart', 'ريستارت'],
-    desc: 'إعادة تشغيل سيرفر البوت بأمان وتحديث كافة الملفات',
-    owner: true,
-    async run({ reply, react }) {
-      await react('🔄');
-      await reply('🔄 *جاري حفظ البيانات وإعادة تشغيل سيرفر NO & NO...*\nسيعود البوت للعمل خلال ثوانٍ معدودة.');
-      saveNow();
-      setTimeout(() => {
-        process.exit(0);
-      }, 1000);
-    },
-  },
+  
 ];

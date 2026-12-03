@@ -119,25 +119,12 @@ export default [
       reply(`📅 *الميلادي:* ${d.toLocaleDateString('ar-EG', opt)}\n🌙 *الهجري:* ${d.toLocaleDateString('ar-SA-u-ca-islamic-umalqura', opt)}`);
     } },
 
-  { name: 'ترجمة', aliases: ['translate', 'tr'], desc: 'ترجمة: /ترجمة en مرحبا (الافتراضي عربي)',
-    async run({ args, quotedText, reply }) {
-      let to = 'ar', words = args;
-      if (/^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(args[0] || '')) { to = args[0]; words = args.slice(1); }
-      const t = words.join(' ') || quotedText;
-      if (!t) return reply('اكتب النص أو ارد على رسالة.\nمثال: /ترجمة en صباح الخير');
-      const j = await getJson(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${to}&dt=t&q=${encodeURIComponent(t)}`);
-      reply(`🌐 (${j[2]} ← ${to})\n\n${j[0].map(x => x[0]).join('')}`);
-    } },
+  
 
   { name: 'عكس', aliases: ['reverse'], desc: 'عكس النص',
     async run({ text, quotedText, reply }) { const t = text || quotedText; reply(t ? [...t].reverse().join('') : 'اكتب نص.'); } },
 
-  { name: 'زخرفة', aliases: ['decor'], desc: 'زخرفة النص عربي/انجليزي',
-    async run({ text, reply }) {
-      if (!text) return reply('اكتب النص بعد الأمر.');
-      const ar = text.replace(/([\u0621-\u064A])(?=[\u0621-\u064A])/g, (m, c) => /[اأإآدذرزوؤ]/.test(c) ? c : c + 'ـ');
-      reply(`✨ ${ar}\n\n${fancy(text, 0x1D4D0, 0x1D4EA)}\n${fancy(text, 0x1D56C, 0x1D586)}\n${fancy(text, 0x1D670, 0x1D68A)}`);
-    } },
+  
 
   { name: 'عد', aliases: ['count'], desc: 'عدد حروف وكلمات النص',
     async run({ text, quotedText, reply }) {
@@ -192,10 +179,5 @@ export default [
       reply(`🔗 https://wa.me/${n}${args[1] ? '?text=' + encodeURIComponent(args.slice(1).join(' ')) : ''}`);
     } },
 
-  { name: 'نسبة', aliases: ['percent'], desc: 'نسبة مئوية: /نسبة 25 200',
-    async run({ args, reply }) {
-      const a = parseFloat(args[0]), b = parseFloat(args[1]);
-      if (isNaN(a) || isNaN(b) || !b) return reply('مثال: /نسبة 25 200  (25 كام في المية من 200)');
-      reply(`📊 ${a} من ${b} = *${((a / b) * 100).toFixed(2)}%*\n🔸 ${a}% من ${b} = *${((a / 100) * b).toFixed(2)}*`);
-    } },
+  
 ];

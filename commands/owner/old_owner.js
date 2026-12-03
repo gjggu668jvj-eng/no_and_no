@@ -18,20 +18,9 @@ export default [
       save(); reply(`✅ وضع البوت الآن: ${db.settings.mode === 'public' ? 'عام 🌍' : 'خاص 🔒'}`);
     } },
 
-  { name: 'اضافة_فلوس', aliases: ['addmoney'], desc: 'اضافة فلوس لعضو',
-    async run({ target, sender, rest, reply }) {
-      const n = amountOf(rest); const t = target || sender;
-      if (!n) return reply('مثال: /اضافة_فلوس @user 500');
-      user(t).money += n; save(); reply(`✅ تمت إضافة ${money(n)} لـ @${numOf(t)}`, [t]);
-    } },
+  
 
-  { name: 'خصم_فلوس', aliases: ['removemoney'], desc: 'خصم فلوس من عضو',
-    async run({ target, sender, rest, reply }) {
-      const n = amountOf(rest); const t = target || sender;
-      if (!n) return reply('مثال: /خصم_فلوس @user 500');
-      const u = user(t); u.money = Math.max(0, u.money - n); save();
-      reply(`✅ تم خصم ${money(n)} من @${numOf(t)}`, [t]);
-    } },
+  
 
   { name: 'تصفير_مستخدم', aliases: ['resetuser'], desc: 'مسح بيانات مستخدم',
     async run({ target, reply }) {
@@ -39,17 +28,9 @@ export default [
       delete db.users[numOf(target)]; save(); reply(`🗑️ تم مسح بيانات ${numOf(target)}.`);
     } },
 
-  { name: 'نسخة_احتياطية', aliases: ['backup'], desc: 'ارسال ملف قاعدة البيانات',
-    async run({ send }) {
-      saveNow();
-      await send({ document: fs.readFileSync(dbFile), mimetype: 'application/json', fileName: `backup-${Date.now()}.json` });
-    } },
+  
 
-  { name: 'حالة_البوت', aliases: ['setstatus'], desc: 'تغيير حالة (بايو) رقم البوت',
-    async run({ sock, text, reply }) {
-      if (!text) return reply('اكتب الحالة الجديدة.');
-      await sock.updateProfileStatus(text); reply('✅ تم تغيير الحالة.');
-    } },
+  
 
   { name: 'اسم_البوت', aliases: ['setbotname'], desc: 'تغيير اسم رقم البوت',
     async run({ sock, text, reply }) {
