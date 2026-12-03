@@ -76,6 +76,7 @@ export default [
         try {
           await sock.sendMessage(gid, { text: `╭━━━〔 📢 *إذاعة رسمية من إدارة البوت* 〕━━━╮\n\n${text}\n\n╰━━━━━━━━━━━━━━━━━━━━━╯` });
           sent++;
+          await new Promise(r => setTimeout(r, 1500));
         } catch {}
       }
       return reply(`✅ تم إرسال الإذاعة بنجاح إلى ${sent} مجموعة!`);

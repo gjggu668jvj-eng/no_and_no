@@ -246,8 +246,8 @@ export async function handle(sock, m) {
   const g = isGroup ? group(jid) : null;
 
   const channelContext = {
-    forwardingScore: 999,
-    isForwarded: true,
+    forwardingScore: 1,
+    isForwarded: false,
     forwardedNewsletterMessageInfo: {
       newsletterJid: config.newsletterJid || '120363388701824962@newsletter',
       newsletterName: config.newsletterName || 'no and no',
@@ -650,12 +650,12 @@ export async function handle(sock, m) {
     owner: '👑',
   };
 
-  // حماية ضد سبام الأوامر في المجموعات الكبيرة (1.2 ثانية كول داون لكل مستخدم عدا المطور)
+  // حماية ضد سبام الأوامر في المجموعات الكبيرة (1.5 ثانية كول داون لحماية الرقم من التقييد)
   if (!isOwner && !isAssistant) {
     const userLastCmd = userCooldown.get(sender) || 0;
     const now = Date.now();
-    if (now - userLastCmd < 1200) {
-      return; // تجاهل الرسائل المكررة بسرعة فائقة لحماية السيرفر
+    if (now - userLastCmd < 1500) {
+      return; // تجاهل الرسائل المكررة بسرعة فائقة لحماية السيرفر والحساب
     }
     userCooldown.set(sender, now);
   }
