@@ -203,30 +203,38 @@ export default [
   {
     name: 'تيك_ستيكر',
     aliases: ['تيك_ملصق', 'ttsticker', 'ملصق_تيك'],
-    desc: 'تحويل أي فيديو تيك توك مباشرة إلى Sound Sticker أصلي ناطق بالصوت',
-    usage: ['.تيك_ستيكر <رابط تيك توك أو اسم تريند>'],
-    async run({ sock, jid, m, text, reply, react }) {
-      if (!text) {
-        return reply('💡 *طريقة استخدام .تيك_ستيكر:*\nأرسل رابط تيك توك أو اسم مقطع مشهور:\nمثال: `.تيك_ستيكر https://vt.tiktok.com/...`');
+    desc: 'تحويل فيديو تيك توك (رابط أو عدة روابط) مباشرة إلى Sound Sticker أصلي ناطق بالصوت',
+    usage: ['.تيك_ستيكر <رابط تيك توك أو عدة روابط>'],
+    async run({ sock, jid, m, text, quotedText, reply, react }) {
+      const src = (text || quotedText || '').trim();
+      if (!src) {
+        return reply('💡 *طريقة استخدام .تيك_ستيكر:*\nأرسل رابط تيك توك (أو عدة روابط تيك توك معاً):\nمثال: `.تيك_ستيكر https://vt.tiktok.com/...`');
       }
+      const urls = [...new Set(src.match(/https?:\/\/[^\s]+tiktok\.com[^\s]*/gi) || [])];
+      const targets = urls.length ? urls.slice(0, 15) : [isUrl(src) ? src : `${src} تيك توك مصري`];
+
       await react('⏳');
-      await reply('🎬 *جاري سحب فيديو تيك توك وتحويله إلى Sound Sticker أصلي متحرك...* 🔊');
-      try {
-        const q = isUrl(text.trim()) ? text.trim() : `${text.trim()} تيك توك مصري`;
-        const filePath = await fetchFile('video', q);
+      await reply(`🎬 *جاري سحب (${targets.length}) فيديو تيك توك وتحويله إلى Sound Sticker أصلي متحرك...* 🔊`);
+      let sent = 0;
+      for (const q of targets) {
         try {
-          const videoBuf = fs.readFileSync(filePath);
-          const anim = await videoToAnimatedWebp(videoBuf, { durationSec: 10 });
-          let oggBuf = null;
-          try { oggBuf = await toTwoPassOpus(videoBuf, 'mp4', { durationSec: 10 }); } catch {}
-          await sendNativeSoundSticker(sock, jid, m, { webpBuf: anim.buffer, oggBuf, isAnimated: true, size: anim.size });
-          await react('✅');
-        } finally {
-          try { fs.unlinkSync(filePath); } catch {}
+          const filePath = await fetchFile('video', q);
+          try {
+            const videoBuf = fs.readFileSync(filePath);
+            const anim = await videoToAnimatedWebp(videoBuf, { durationSec: 10 });
+            let oggBuf = null;
+            try { oggBuf = await toTwoPassOpus(videoBuf, 'mp4', { durationSec: 10 }); } catch {}
+            await sendNativeSoundSticker(sock, jid, m, { webpBuf: anim.buffer, oggBuf, isAnimated: true, size: anim.size });
+            sent++;
+          } finally {
+            try { fs.unlinkSync(filePath); } catch {}
+          }
+        } catch (e) {
+          console.log('[تيك_ستيكر]:', q, e?.message);
         }
-      } catch (e) {
-        return reply(`❌ تعذر تحويل مقطع تيك توك: ${e.message}`);
       }
+      if (!sent) return reply('❌ تعذر سحب فيديو تيك توك من الرابط. تأكد أن الرابط صحيح وعام.');
+      await react('✅');
     }
   },
 
