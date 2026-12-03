@@ -11,6 +11,7 @@ const logger = pino({ level: 'silent' });
 
 import zlib from 'zlib';
 import { buildZipBuffer } from '../../lib/sound_sticker.js';
+import { decryptDocxWithPassword } from '../../lib/docx_decrypt.js';
 
 function parseZipEntries(buf) {
   const entries = [];
@@ -55,9 +56,11 @@ function parseZipEntries(buf) {
   return entries;
 }
 
-export function unpackDocxBuffer(docxBuf) {
+export function unpackDocxBuffer(docxBuf, password = '') {
+  let wasEncryptedToOpen = false;
   if (docxBuf?.length >= 8 && docxBuf[0] === 0xD0 && docxBuf[1] === 0xCF && docxBuf[2] === 0x11 && docxBuf[3] === 0xE0) {
-    throw new Error('🔒 هذا الملف مشفر بالكامل بكلمة سر فتح (Encrypt with Password)، ولا يمكن فكه بدون كلمة المرور الأصلية.\n💡 الأمر يفك حماية التعديل (Restrict Editing) ويستخرج النصوص من ملفات .docx غير المشفرة كلياً.');
+    docxBuf = decryptDocxWithPassword(docxBuf, password);
+    wasEncryptedToOpen = true;
   }
   const entries = parseZipEntries(docxBuf);
   const docEntry = entries.find(e => e.name === 'word/document.xml');
@@ -101,7 +104,7 @@ export function unpackDocxBuffer(docxBuf) {
     }
   }
 
-  return { text: fullText, paragraphsCount: paragraphs.length, wasProtected, hasPasswordHash, unlockedBuf };
+  return { text: fullText, paragraphsCount: paragraphs.length, wasProtected, hasPasswordHash, wasEncryptedToOpen, unlockedBuf };
 }
 
 export default [
@@ -157,7 +160,7 @@ export default [
     name: 'فك',
     aliases: ['صورة_عادية', 'عرض', 'هات_الصورة', 'فك_الصورة', 'التقاط', 'كشف_السر', 'readviewonce', 'rvo', 'فك_وورد'],
     desc: 'فك تشفير رسائل العرض لمرة واحدة (صورة/فيديو) + فك وقراءة ملفات Word (.docx) وإزالة حماية التعديل عنها',
-    async run({ sock, jid, m, quoted, reply }) {
+    async run({ sock, jid, m, quoted, args, reply }) {
       const directDocMsg = m?.message?.documentMessage || m?.message?.documentWithCaptionMessage?.message?.documentMessage;
       const target = (quoted && quoted.message)
         ? { id: quoted.id, participant: quoted.participant, message: quoted.message, isDirect: false }
@@ -200,14 +203,17 @@ export default [
             { logger, reuploadRequest: sock.updateMediaMessage }
           );
           if (!docBuf) return reply('❌ تعذر تحميل ملف الـ Word.');
-          const unpacked = unpackDocxBuffer(docBuf);
-          const pwdNote = unpacked.hasPasswordHash
-            ? 'ملف Word يحفظ الباسورد كـ Hash مشفر باتجاه واحد ولا يخزن النص الأصلي، لكن تم فك القفل بالكامل ✅'
-            : (unpacked.wasProtected ? 'تمت إزالة قفل التعديل بدون الحاجة لباسورد ✅' : 'لا يوجد باسورد تعديل على الملف ✅');
+          const password = Array.isArray(args) ? args.join(' ').trim() : '';
+          const unpacked = unpackDocxBuffer(docBuf, password);
+          const pwdNote = unpacked.wasEncryptedToOpen
+            ? 'تم فك تشفير الملف بالباسورد وإرسال نسخة مفتوحة بدون باسورد ✅'
+            : unpacked.hasPasswordHash
+              ? 'ملف Word يحفظ الباسورد كـ Hash مشفر باتجاه واحد ولا يخزن النص الأصلي، لكن تم فك القفل بالكامل ✅'
+              : (unpacked.wasProtected ? 'تمت إزالة قفل التعديل بدون الحاجة لباسورد ✅' : 'لا يوجد باسورد تعديل على الملف ✅');
           const header = `🔓 *تم فك ملف Word بنجاح!* 📄\n` +
             `📌 *الملف:* ${docMsg.fileName || 'document.docx'}\n` +
             `📝 *عدد الفقرات:* ${unpacked.paragraphsCount}\n` +
-            `🛡️ *حالة الحماية:* ${unpacked.wasProtected ? 'تم فك قفل التعديل وكلمة سر الحماية ✅' : 'الملف مفتوح للتعديل بالفعل ✅'}\n` +
+            `🛡️ *حالة الحماية:* ${(unpacked.wasProtected || unpacked.wasEncryptedToOpen) ? 'تم فك القفل والحماية بالكامل ✅' : 'الملف مفتوح للتعديل بالفعل ✅'}\n` +
             `🔑 *الباسورد:* ${pwdNote}`;
 
           const outName = (docMsg.fileName || 'document.docx').replace(/\.(docx|docm)$/i, '_unlocked.docx');
