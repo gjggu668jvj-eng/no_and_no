@@ -282,40 +282,37 @@ export default [
       const itemsToSend = pack.items.slice(0, requestedCount);
       await reply(`⏳ *جاري سحب فيديوهات ${pack.title} وتحويل كل فيديو لاستيكر متحرك بصوته الحقيقي بدون تكرار (${itemsToSend.length} استيكر)...* 🔊`);
       let sent = 0;
+      let lastVidErr = '';
       const usedVideoIds = new Set();
-      const usedImageUrls = new Set();
       for (const item of itemsToSend) {
         try {
-          // 1. محاولة جلب الفيديو المصري الفريد (لصنع الاستيكر المتحرك + الصوت من نفس الفيديو)
-          let videoPath = null;
-          try { videoPath = await fetchUniqueVideoForItem(item.query, usedVideoIds); } catch {}
-
-          if (videoPath) {
-            try {
-              const videoBuf = fs.readFileSync(videoPath);
-              const anim = await videoToAnimatedWebp(videoBuf, { durationSec: 8, pack: pack.title, author: config.developer });
-              let oggBuf = null;
-              try { oggBuf = await toTwoPassOpus(videoBuf, 'mp4', { durationSec: 8 }); } catch {}
-              await sendNativeSoundSticker(sock, jid, m, { webpBuf: anim.buffer, oggBuf, isAnimated: true, size: anim.size });
-              sent++;
-              continue;
-            } finally {
-              try { fs.unlinkSync(videoPath); } catch {}
-            }
+          // جلب الفيديو المصري الفريد فقط (الاستيكر المتحرك والصوت من نفس الفيديو الحقيقي)
+          const videoPath = await fetchUniqueVideoForItem(item.query, usedVideoIds);
+          if (!videoPath) continue;
+          try {
+            const videoBuf = fs.readFileSync(videoPath);
+            const anim = await videoToAnimatedWebp(videoBuf, { durationSec: 8, pack: pack.title, author: config.developer });
+            let oggBuf = null;
+            try { oggBuf = await toTwoPassOpus(videoBuf, 'mp4', { durationSec: 8 }); } catch {}
+            await sendNativeSoundSticker(sock, jid, m, { webpBuf: anim.buffer, oggBuf, isAnimated: true, size: anim.size });
+            sent++;
+          } finally {
+            try { fs.unlinkSync(videoPath); } catch {}
           }
-
-          // 2. بديل: صورة حقيقية غير مكررة متحركة + صوت عربي
-          const audioBuf = await fetchArabicSoundBuffer(item);
-          const oggBuf = await toTwoPassOpus(audioBuf, 'mp3', { durationSec: 8 });
-          const webpBuf = await fetchRealEgyptianVisualWebp(item, pack.title, usedImageUrls);
-          await sendNativeSoundSticker(sock, jid, m, { webpBuf, oggBuf, isAnimated: true, size: 256 });
-          sent++;
         } catch (err) {
-          console.log('[حزمة_مصرية فيديو]:', item.query, err?.message);
+          lastVidErr = err?.message || String(err);
+          console.log('[حزمة_مصرية فيديو]:', item.query, lastVidErr);
         }
       }
 
-      if (!sent) return reply(`❌ تعذر جلب مقاطع هذه الحزمة حالياً، جرب مرة أخرى أو اكتب \`.حزمة_مصرية ${q} حزمة\`.`);
+      if (!sent) {
+        return reply(
+          `⚠️ *تعذر سحب الفيديوهات من يوتيوب على السيرفر حالياً* (${lastVidErr || 'حماية يوتيوب السحابية'}).\n\n` +
+          `💡 *الحل السريع:*\n` +
+          `1️⃣ أضف متغير \`YOUTUBE_COOKIES\` في Railway Variables لفتح سحب فيديوهات يوتيوب بلا حظر.\n` +
+          `2️⃣ أو أرسل أي رابط تيك توك مع \`.تيك_ستيكر <الرابط>\` أو رد على أي فيديو بـ \`.استيكر_صوتي\` وسيتحول فوراً!`
+        );
+      }
       await react('✅');
       if (requestedCount < 30) {
         return reply(`✅ *تم إرسال ${sent} استيكرات فيديو بصوتها الحقيقي!*\n💡 لإرسال الـ 30 استيكر بالكامل اكتب: \`.حزمة_مصرية ${q} 30\``);
