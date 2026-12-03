@@ -310,6 +310,13 @@ export async function handle(sock, m) {
 
   // ===== حماية المجموعات (قبل الأوامر) =====
   if (isGroup && !isAdmin && !isOwner) {
+    // حماية ضد الرسايل الثقيلة واللاج (Anti-Lag / Anti-Crash)
+    const emojiMatches = text.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu);
+    if (text.length > 4000 || (emojiMatches && emojiMatches.length >= 120)) {
+      if (isBotAdmin) await sock.sendMessage(jid, { delete: m.key }).catch(() => {});
+      await reply(`🛡️ *حماية Anti-Lag:* تم حذف رسالة ثقيلة من @${numOf(sender)} لتجنب تهنيج هواتف الأعضاء!`, [sender]);
+      return;
+    }
     if (g.frozen && isBotAdmin) {
       await sock.sendMessage(jid, { delete: m.key }).catch(() => {});
       return;
@@ -503,6 +510,41 @@ export async function handle(sock, m) {
     } catch {
       return reply(botText);
     }
+  }
+
+  // ===== إحصائيات التفاعل اليومي للتقرير التلقائي =====
+  if (isGroup && g && !m.key.fromMe) {
+    g.dailyStats ??= {};
+    const uidKey = numOf(sender);
+    g.dailyStats[uidKey] = (g.dailyStats[uidKey] || 0) + 1;
+    if (g.dailyReport) {
+      import('./commands/group/group_automation.js').then(mod => mod.ensureDailyReportScheduler(sock)).catch(() => {});
+    }
+  }
+
+  // ===== الردود التلقائية المخصصة لكل جروب =====
+  if (isGroup && g?.autoReplies && !isCmd && !m.key.fromMe && text) {
+    const lowerTxt = text.trim().toLowerCase();
+    const matchedReply = g.autoReplies[lowerTxt];
+    if (matchedReply) {
+      return reply(matchedReply);
+    }
+  }
+
+  // ===== مترجم الجروب الفوري للرسائل الأجنبية =====
+  if (isGroup && g?.autoTranslate && !isCmd && !m.key.fromMe && text.length >= 8 && !/[\u0600-\u06FF]/.test(text) && /[a-zA-Z]{4,}/.test(text)) {
+    try {
+      const trRes = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ar&dt=t&q=${encodeURIComponent(text)}`, {
+        signal: AbortSignal.timeout(5000)
+      });
+      if (trRes.ok) {
+        const trJson = await trRes.json();
+        const translated = (trJson?.[0] || []).map(x => x?.[0] || '').join('').trim();
+        if (translated && /[\u0600-\u06FF]/.test(translated)) {
+          await reply(`🌐 *الترجمة الفورية:*\n${translated}`);
+        }
+      }
+    } catch {}
   }
 
   // ===== وضع العضو العادي في الجروب (رد تلقائي بالعامية المصرية) =====
