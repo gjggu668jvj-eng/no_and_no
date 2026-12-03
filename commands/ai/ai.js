@@ -161,13 +161,14 @@ export default [
     aliases: ['لخص', 'ملخص', 'summarize'],
     desc: 'تلخيص أي نص طويل أو رسالة بالرد عليها إلى نقاط مركزة وواضحة بالذكاء الاصطناعي',
     usage: ['.تلخيص <النص> أو بالرد على رسالة طويلة'],
-    async run({ text, quotedText, reply, react }) {
+    async run({ text, quotedText, sender, reply, react }) {
       const src = (text || quotedText || '').trim();
       if (!src) return reply('💡 اكتب النص الطويل أو رد على أي رسالة طويلة واكتب: *.تلخيص*');
       await react('📝');
       try {
-        const res = await queryCustomAI(`لخص النص التالي باللغة العربية في نقاط واضحة ومرتبة ومختصرة جداً:\n\n${src}`, 'summary_bot', '2');
-        return reply(`╭━━━〔 📝 *الملخص الذكي — NO & NO AI* 〕━━━╮\n│\n${res.split('\n').map(l => `│ ${l}`).join('\n')}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
+        const res = await queryCustomAI(sender || 'summary_bot', `لخص النص التالي باللغة العربية في نقاط واضحة ومرتبة ومختصرة جداً:\n\n${src}`, '2');
+        const outText = typeof res === 'string' ? res : (res?.text || 'تعذر التلخيص حالياً.');
+        return reply(`┏━━━〔 📝 *الملخص الذكي — NO & NO AI* 〕━━━┓\n┃\n${outText.split('\n').map(l => `┃ ${l}`).join('\n')}\n┃\n┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛`);
       } catch (e) {
         return reply(`❌ تعذر التلخيص حالياً: ${e.message}`);
       }

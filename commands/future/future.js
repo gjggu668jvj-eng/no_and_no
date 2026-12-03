@@ -93,11 +93,12 @@ export default [
     aliases: ['مشروع_ذكي', 'startup'],
     desc: 'توليد فكرة مشروع حديثة + نموذج الربح + أول 3 خطوات تنفيذية بالذكاء الاصطناعي',
     usage: ['.فكرة_مشروع [المجال مثل: تجارة إلكترونية أو ذكاء اصطناعي]'],
-    async run({ text, reply, react }) {
+    async run({ text, sender, reply, react }) {
       const field = (text || 'مجال التقنية والخدمات الرقمية').trim();
       await react('💡');
-      const res = await queryCustomAI(`اقترح فكرة مشروع عصرية ومربحة لعام 2026 في مجال (${field})، واذكر: 1- اسم المشروع وفكرته، 2- طريقة الربح، 3- أول 3 خطوات للبدء برأس مال بسيط. باختصار وترتيب عربي جميل.`, 'startup_gen', '4');
-      return reply(`┏━━━〔 💡 *فكرة مشروع — ${field}* 〕━━━┓\n┃\n${res.split('\n').map(l => `┃ ${l}`).join('\n')}\n┃\n┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛`);
+      const res = await queryCustomAI(sender || 'startup_gen', `اقترح فكرة مشروع عصرية ومربحة لعام 2026 في مجال (${field})، واذكر: 1- اسم المشروع وفكرته، 2- طريقة الربح، 3- أول 3 خطوات للبدء برأس مال بسيط. باختصار وترتيب عربي جميل.`, '4');
+      const outText = typeof res === 'string' ? res : (res?.text || 'تعذر التوليد حالياً.');
+      return reply(`┏━━━〔 💡 *فكرة مشروع — ${field}* 〕━━━┓\n┃\n${outText.split('\n').map(l => `┃ ${l}`).join('\n')}\n┃\n┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛`);
     }
   },
 
@@ -106,11 +107,12 @@ export default [
     aliases: ['قارن', 'compare'],
     desc: 'مقارنة ذكية سريعة بين أي شيئين (أجهزة، لغات برمجة، خدمات)',
     usage: ['.مقارنة آيفون 16 ضد سامسونج S25'],
-    async run({ text, reply, react }) {
+    async run({ text, sender, reply, react }) {
       if (!text) return reply('💡 اكتب الشيئين للمقارنة:\nمثال: `.مقارنة بايثون ضد جافاسكريبت`');
       await react('⚖️');
-      const res = await queryCustomAI(`اعمل مقارنة سريعة ومرتبة ومنصفة باللغة العربية بين: (${text}). اذكر المميزات والعيوب لكل طرف والأنسب في النهاية باختصار.`, 'compare_gen', '2');
-      return reply(`┏━━━〔 ⚖️ *المقارنة الذكية* 〕━━━┓\n┃\n${res.split('\n').map(l => `┃ ${l}`).join('\n')}\n┃\n┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛`);
+      const res = await queryCustomAI(sender || 'compare_gen', `اعمل مقارنة سريعة ومرتبة ومنصفة باللغة العربية بين: (${text}). اذكر المميزات والعيوب لكل طرف والأنسب في النهاية باختصار.`, '2');
+      const outText = typeof res === 'string' ? res : (res?.text || 'تعذر التوليد حالياً.');
+      return reply(`┏━━━〔 ⚖️ *المقارنة الذكية* 〕━━━┓\n┃\n${outText.split('\n').map(l => `┃ ${l}`).join('\n')}\n┃\n┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛`);
     }
   },
 
@@ -149,11 +151,12 @@ export default [
     aliases: ['بوست', 'كابشن', 'caption'],
     desc: 'كتابة منشورات وكابشنات جذابة مع هاشتاجات لمنصات السوشيال ميديا',
     usage: ['.مؤلف_بوست <موضوع البوست أو الصورة>'],
-    async run({ text, reply, react }) {
+    async run({ text, sender, reply, react }) {
       if (!text) return reply('💡 اكتب فكرة البوست: `.مؤلف_بوست قهوة الصباح وبداية يوم جديد`');
       await react('✍️');
-      const res = await queryCustomAI(`اكتب بوست/كابشن عصري وجذاب باللغة العربية عن (${text}) مناسب لإنستجرام وتيك توك مع 5 هاشتاجات قوية ومناسبة.`, 'post_gen', '1');
-      return reply(`┏━━━〔 ✍️ *مؤلف البوستات الذكي* 〕━━━┓\n┃\n${res.split('\n').map(l => `┃ ${l}`).join('\n')}\n┃\n┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛`);
+      const res = await queryCustomAI(sender || 'post_gen', `اكتب بوست/كابشن عصري وجذاب باللغة العربية عن (${text}) مناسب لإنستجرام وتيك توك مع 5 هاشتاجات قوية ومناسبة.`, '1');
+      const outText = typeof res === 'string' ? res : (res?.text || 'تعذر التوليد حالياً.');
+      return reply(`┏━━━〔 ✍️ *مؤلف البوستات الذكي* 〕━━━┓\n┃\n${outText.split('\n').map(l => `┃ ${l}`).join('\n')}\n┃\n┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛`);
     }
   },
 
