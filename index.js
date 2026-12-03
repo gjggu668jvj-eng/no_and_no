@@ -259,8 +259,8 @@ async function start() {
       browser: Browsers ? Browsers.ubuntu('Chrome') : ['Ubuntu', 'Chrome', '20.0.04'],
       connectTimeoutMs: 60000,
       defaultQueryTimeoutMs: 60000,
-      keepAliveIntervalMs: 15000,
-      markOnlineOnConnect: true,
+      keepAliveIntervalMs: 30000,
+      markOnlineOnConnect: false,
       syncFullHistory: false,
       msgRetryCounterCache,
       getMessage: async key => getStoredMessage(key?.id)?.message || undefined,
@@ -321,14 +321,16 @@ async function start() {
         pairingRequested = false;
         wasEverConnected = true;
         setCurrentQR(null);
+        let sessionFilesCount = 0;
+        try { sessionFilesCount = fs.readdirSync('session').length; } catch {}
         console.log(`\n========================================`);
-        console.log(`🟢 [${config.botName}] متصل وشغال بنجاح الآن!`);
+        console.log(`🟢 [${config.botName}] متصل وشغال بنجاح الآن! (ملفات الجلسة: ${sessionFilesCount})`);
         console.log(`💡 لتثبيت هذه الجلسة نهائياً على Railway: أرسل .تثبيت_الجلسة في واتساب وضع الكود في SESSION_CREDS`);
         console.log(`========================================\n`);
         initAutoBackup(sock);
 
-        // 📢 جلب وحفظ بيانات قناة المطور الرسمية الحقيقية وتحديثها فورياً
-        (async () => {
+        // 📢 جلب وحفظ بيانات القناة (مؤجل 4 ثوانٍ لتجنب ضغط الاتصال الأولي على واتساب)
+        setTimeout(async () => {
           try {
             const inviteCode = '0029VbBvRjeHrDZmSEd8sV12';
             if (typeof sock.newsletterMetadata === 'function') {
@@ -337,12 +339,11 @@ async function start() {
               if (meta?.id) {
                 config.newsletterJid = meta.id;
                 config.newsletterName = meta.name || 'no and no';
-                // حفظ معرف القناة في ملف الإعدادات ليظل دائماً محدثاً
                 try {
                   const cfgPath = path.resolve('config.js');
                   let cfgText = fs.readFileSync(cfgPath, 'utf8');
-                  cfgText = cfgText.replace(/newsletterJid:s*['"][^'"]*['"]/, `newsletterJid: '${meta.id}'`);
-                  cfgText = cfgText.replace(/newsletterName:s*['"][^'"]*['"]/, `newsletterName: '${meta.name || 'no and no'}'`);
+                  cfgText = cfgText.replace(/newsletterJid:\s*['"][^'"]*['"]/, `newsletterJid: '${meta.id}'`);
+                  cfgText = cfgText.replace(/newsletterName:\s*['"][^'"]*['"]/, `newsletterName: '${meta.name || 'no and no'}'`);
                   fs.writeFileSync(cfgPath, cfgText, 'utf8');
                 } catch {}
               }
@@ -350,10 +351,10 @@ async function start() {
           } catch (e) {
             console.log('ℹ️ إشعار جلب بيانات القناة:', e.message);
           }
-        })();
+        }, 4000);
 
-        // 🔗 مزامنة LIDs الخاصة بالمطورين وربطها بأرقامهم الحقيقية
-        (async () => {
+        // 🔗 مزامنة LIDs الخاصة بالمطورين (مؤجل 8 ثوانٍ)
+        setTimeout(async () => {
           try {
             if (typeof sock.onWhatsApp === 'function') {
               const devs = [...(config.owners || []), ...(config.coOwners || [])].filter(n => n && n.length <= 13 && !n.includes('@'));
@@ -370,10 +371,10 @@ async function start() {
           } catch (e) {
             console.log('ℹ️ إشعار مزامنة أرقام المطورين:', e.message);
           }
-        })();
+        }, 8000);
 
-        // 👥 مزامنة كافة LIDs لجميع أعضاء ومجموعات البوت تلقائياً
-        (async () => {
+        // 👥 مزامنة كافة LIDs لجميع أعضاء المجموعات (مؤجل 12 ثانية)
+        setTimeout(async () => {
           try {
             if (typeof sock.groupFetchAllParticipating === 'function') {
               const groups = await sock.groupFetchAllParticipating();
@@ -393,7 +394,7 @@ async function start() {
               console.log('✅ تم فحص ومزامنة هواتف أعضاء المجموعات بالكامل.');
             }
           } catch (e) {}
-        })();
+        }, 12000);
       }
 
       if (connection === 'close') {

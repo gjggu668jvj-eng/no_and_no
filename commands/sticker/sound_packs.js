@@ -226,6 +226,7 @@ export default [
             try { oggBuf = await toTwoPassOpus(videoBuf, 'mp4', { durationSec: 10 }); } catch {}
             await sendNativeSoundSticker(sock, jid, m, { webpBuf: anim.buffer, oggBuf, isAnimated: true, size: anim.size });
             sent++;
+            await new Promise(r => setTimeout(r, 1500));
           } finally {
             try { fs.unlinkSync(filePath); } catch {}
           }
@@ -305,6 +306,7 @@ export default [
             try { oggBuf = await toTwoPassOpus(videoBuf, 'mp4', { durationSec: 8 }); } catch {}
             await sendNativeSoundSticker(sock, jid, m, { webpBuf: anim.buffer, oggBuf, isAnimated: true, size: anim.size });
             sent++;
+            await new Promise(r => setTimeout(r, 1500));
           } finally {
             try { fs.unlinkSync(videoPath); } catch {}
           }
