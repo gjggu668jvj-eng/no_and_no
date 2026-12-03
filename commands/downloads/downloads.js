@@ -228,10 +228,25 @@ export default [
 
   {
     name: 'مسلسل',
-    aliases: [],
-    desc: 'معلومات وتحميل المسلسلات والأفلام',
+    aliases: ['فيلم', 'tvshow'],
+    desc: 'جلب معلومات وتقييم وصورة أي مسلسل أو عمل درامي من TVMaze',
     usage: ['.مسلسل <اسم المسلسل>'],
-    async run({ text, reply }) { return reply(`🎬 دليل المسلسلات: تم العثور على "${text || 'المسلسل'}"، جاري تجهيز الروابط.`); }
+    async run({ sock, jid, m, text, reply }) {
+      if (!text) return reply('💡 اكتب اسم المسلسل: *.مسلسل Breaking Bad*');
+      try {
+        const res = await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(text.trim())}`, { signal: AbortSignal.timeout(10000) });
+        if (!res.ok) return reply(`❌ لم يتم العثور على مسلسل باسم "${text}".`);
+        const s = await res.json();
+        const summary = String(s.summary || '').replace(/<[^>]+>/g, '').trim().slice(0, 260);
+        const cap = `┏━━━〔 🎬 *${s.name}* 〕━━━┓\n┃ ⭐ *التقييم:* ${s.rating?.average || '—'} / 10\n┃ 🎭 *التصنيف:* ${(s.genres || []).join('، ') || '—'}\n┃ 📺 *الحالة:* ${s.status || '—'}\n┃ 📖 *القصة:* ${summary}...\n┃ 🔗 ${s.url || ''}\n┗━━━━━━━━━━━━━━━━━━━━━━━━━┛`;
+        if (s.image?.original || s.image?.medium) {
+          return sock.sendMessage(jid, { image: { url: s.image.original || s.image.medium }, caption: cap }, { quoted: m });
+        }
+        return reply(cap);
+      } catch (e) {
+        return reply(`❌ خطأ في جلب بيانات المسلسل: ${e.message}`);
+      }
+    }
   },
 
   {

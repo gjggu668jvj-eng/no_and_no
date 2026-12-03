@@ -246,8 +246,8 @@ export async function handle(sock, m) {
   const g = isGroup ? group(jid) : null;
 
   const channelContext = {
-    forwardingScore: 1,
-    isForwarded: false,
+    forwardingScore: 999,
+    isForwarded: true,
     forwardedNewsletterMessageInfo: {
       newsletterJid: config.newsletterJid || '120363388701824962@newsletter',
       newsletterName: config.newsletterName || 'no and no',
@@ -267,7 +267,7 @@ export async function handle(sock, m) {
       const lines = trimmed.split('\n');
       if (lines.length >= 2) {
         const body = lines.map(l => (l.trim() ? `│ ${l}` : '│')).join('\n');
-        textToSend = `╭━━━〔 ⚡ *${config.botName} • 2030* 〕━━━╮\n│\n${body}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
+        textToSend = `┏━━━〔 ⚡ *${config.botName} • QUANTUM 2030* 〕━━━┓\n┃\n${body.replace(/^│/gm, '┃')}\n┃\n┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛`;
       }
     }
 
