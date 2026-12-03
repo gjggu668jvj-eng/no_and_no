@@ -9,6 +9,87 @@ import pino from 'pino';
 
 const logger = pino({ level: 'silent' });
 
+import zlib from 'zlib';
+import { buildZipBuffer } from '../../lib/sound_sticker.js';
+
+function parseZipEntries(buf) {
+  const entries = [];
+  let offset = 0;
+  while (offset + 30 <= buf.length) {
+    if (buf.readUInt32LE(offset) !== 0x04034b50) break;
+    const flags = buf.readUInt16LE(offset + 6);
+    const method = buf.readUInt16LE(offset + 8);
+    let compSize = buf.readUInt32LE(offset + 18);
+    const nameLen = buf.readUInt16LE(offset + 26);
+    const extraLen = buf.readUInt16LE(offset + 28);
+    const name = buf.subarray(offset + 30, offset + 30 + nameLen).toString('utf8');
+    const dataStart = offset + 30 + nameLen + extraLen;
+
+    // If bit 3 (data descriptor) is set and compSize is 0, find next signature
+    if ((flags & 0x08) && compSize === 0) {
+      let scan = dataStart;
+      while (scan + 4 <= buf.length) {
+        if (buf.readUInt32LE(scan) === 0x08074b50) {
+          compSize = scan - dataStart;
+          scan += 16;
+          break;
+        }
+        if (buf.readUInt32LE(scan) === 0x04034b50 || buf.readUInt32LE(scan) === 0x02014b50) {
+          compSize = scan - dataStart;
+          break;
+        }
+        scan++;
+      }
+      const rawComp = buf.subarray(dataStart, dataStart + compSize);
+      const data = method === 8 ? zlib.inflateRawSync(rawComp) : rawComp;
+      entries.push({ name, data });
+      offset = scan;
+      continue;
+    }
+
+    const rawComp = buf.subarray(dataStart, dataStart + compSize);
+    const data = method === 8 ? zlib.inflateRawSync(rawComp) : rawComp;
+    entries.push({ name, data });
+    offset = dataStart + compSize;
+  }
+  return entries;
+}
+
+export function unpackDocxBuffer(docxBuf) {
+  const entries = parseZipEntries(docxBuf);
+  const docEntry = entries.find(e => e.name === 'word/document.xml');
+  if (!docEntry) throw new Error('الملف لا يحتوي على بنية Word (.docx) صالحة');
+
+  const xml = docEntry.data.toString('utf8');
+  const paragraphs = [];
+  const pMatches = xml.match(/<w:p\b[\s\S]*?<\/w:p>/g) || [];
+  for (const p of pMatches) {
+    const texts = [...p.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)].map(m => m[1]);
+    const line = texts.join('').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').trim();
+    if (line) paragraphs.push(line);
+  }
+  const fullText = paragraphs.join('\n');
+
+  let wasProtected = false;
+  let unlockedBuf = null;
+  const settingsEntry = entries.find(e => e.name === 'word/settings.xml');
+  if (settingsEntry) {
+    const sXml = settingsEntry.data.toString('utf8');
+    if (/<w:(documentProtection|writeProtection)\b/.test(sXml)) {
+      wasProtected = true;
+      const cleaned = sXml
+        .replace(/<w:documentProtection\b[^>]*\/>/g, '')
+        .replace(/<w:documentProtection\b[\s\S]*?<\/w:documentProtection>/g, '')
+        .replace(/<w:writeProtection\b[^>]*\/>/g, '')
+        .replace(/<w:writeProtection\b[\s\S]*?<\/w:writeProtection>/g, '');
+      settingsEntry.data = Buffer.from(cleaned, 'utf8');
+      unlockedBuf = buildZipBuffer(entries);
+    }
+  }
+
+  return { text: fullText, paragraphsCount: paragraphs.length, wasProtected, unlockedBuf };
+}
+
 export default [
   {
     name: 'كاشف_المحذوف',
@@ -60,11 +141,11 @@ export default [
 
   {
     name: 'فك',
-    aliases: ['صورة_عادية', 'عرض', 'هات_الصورة', 'فك_الصورة', 'التقاط', 'كشف_السر', 'readviewonce', 'rvo'],
-    desc: 'متاح للجميع: رد على صورة أو فيديو عرض لمرة واحدة (View Once) ليقوم البوت بإرسالها كصورة عادية بدون قيود',
+    aliases: ['صورة_عادية', 'عرض', 'هات_الصورة', 'فك_الصورة', 'التقاط', 'كشف_السر', 'readviewonce', 'rvo', 'فك_وورد'],
+    desc: 'فك تشفير رسائل العرض لمرة واحدة (صورة/فيديو) + فك وقراءة ملفات Word (.docx) وإزالة حماية التعديل عنها',
     async run({ sock, jid, m, quoted, reply }) {
       if (!quoted || !quoted.message) {
-        return reply('⚠️ يرجى الرد على رسالة صورة أو فيديو معمولة (عرض لمرة واحدة / View Once) لتفكيكها.');
+        return reply('⚠️ يرجى الرد على رسالة عرض لمرة واحدة (صورة/فيديو) أو ملف *Word (.docx)* لتفكيكه.');
       }
 
       try {
@@ -87,11 +168,57 @@ export default [
           origMsg?.viewOnceMessageV2Extension?.message ||
           origMsg;
 
+        const docMsg = inner?.documentMessage || inner?.documentWithCaptionMessage?.message?.documentMessage;
+        const docName = (docMsg?.fileName || '').toLowerCase();
+        const docMime = (docMsg?.mimetype || '').toLowerCase();
+        const isWordDoc = Boolean(docMsg && (docName.endsWith('.docx') || docName.endsWith('.docm') || docMime.includes('wordprocessingml')));
+
+        if (isWordDoc) {
+          const docBuf = await downloadMediaMessage(
+            { key: { remoteJid: jid, id: quoted.id, participant: quoted.participant }, message: inner },
+            'buffer',
+            {},
+            { logger, reuploadRequest: sock.updateMediaMessage }
+          );
+          if (!docBuf) return reply('❌ تعذر تحميل ملف الـ Word.');
+          const unpacked = unpackDocxBuffer(docBuf);
+          const header = `🔓 *تم فك ملف Word بنجاح!* 📄\n` +
+            `📌 *الملف:* ${docMsg.fileName || 'document.docx'}\n` +
+            `📝 *عدد الفقرات:* ${unpacked.paragraphsCount}\n` +
+            `🛡️ *حالة الحماية:* ${unpacked.wasProtected ? 'تم فك قفل التعديل وكلمة سر الحماية ✅' : 'الملف مفتوح للتعديل بالفعل ✅'}`;
+
+          if (unpacked.unlockedBuf) {
+            const outName = (docMsg.fileName || 'document.docx').replace(/\.(docx|docm)$/i, '_unlocked.docx');
+            await sock.sendMessage(jid, {
+              document: unpacked.unlockedBuf,
+              mimetype: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+              fileName: outName,
+              caption: header
+            }, { quoted: m });
+          } else {
+            await reply(header);
+          }
+
+          if (unpacked.text) {
+            if (unpacked.text.length > 3500) {
+              await sock.sendMessage(jid, {
+                document: Buffer.from(unpacked.text, 'utf8'),
+                mimetype: 'text/plain; charset=utf-8',
+                fileName: `${(docMsg.fileName || 'word').replace(/\.[^.]+$/, '')}.txt`,
+                caption: '📄 *النص المستخرج من ملف الـ Word بالكامل:*'
+              }, { quoted: m });
+            } else {
+              await reply(`📄 *محتوى ملف الـ Word:*\n\n${unpacked.text}`);
+            }
+          }
+          return;
+        }
+
         const isImage = Boolean(inner?.imageMessage);
         const isVideo = Boolean(inner?.videoMessage);
 
         if (!isImage && !isVideo) {
-          return reply('❌ الرسالة التي قمت بالرد عليها ليست صورة أو فيديو View Once.');
+          return reply('❌ الرسالة التي قمت بالرد عليها ليست صورة/فيديو View Once ولا ملف Word (.docx).');
         }
 
         const buffer = await downloadMediaMessage(
