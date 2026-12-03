@@ -37,7 +37,7 @@ function ensureCookies() {
   return fs.existsSync(COOKIES_PATH) && fs.statSync(COOKIES_PATH).size > 10 ? COOKIES_PATH : null;
 }
 
-function ytdlp(args, timeout = 300000) {
+export function ytdlp(args, timeout = 300000) {
   const cookieFile = ensureCookies();
   const baseArgs = ['--no-check-certificates', '--geo-bypass'];
   if (cookieFile) {

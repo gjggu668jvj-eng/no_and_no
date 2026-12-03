@@ -15,7 +15,7 @@ import {
   animateImageBufferToWebp,
   sendStickerPackBundle
 } from '../../lib/sound_sticker.js';
-import { fetchFile } from '../downloads/download.js';
+import { fetchFile, ytdlp } from '../downloads/download.js';
 import { isUrl, numOf } from '../../lib/utils.js';
 import config from '../../config.js';
 
@@ -126,18 +126,22 @@ export const EGYPTIAN_PACKS = {
   }
 };
 
-async function fetchRealEgyptianVisualWebp(item, packTitle) {
-  for (const q of [`${item.title} ميم`, item.title, 'ريأكشن مضحك مصري']) {
+async function fetchRealEgyptianVisualWebp(item, packTitle, usedImageUrls = new Set()) {
+  for (const q of [`${item.title} ميم`, item.title, 'ميمز مصرية مضحكة']) {
     try {
       const r = await fetch(`https://api.siputzx.my.id/api/s/pinterest?query=${encodeURIComponent(q)}`, {
         signal: AbortSignal.timeout(8000)
       });
       if (!r.ok) continue;
       const d = await r.json();
-      const picks = (d?.data || []).filter(x => x?.gif_url || x?.image_url || x?.url);
+      const picks = (d?.data || []).filter(x => {
+        const u = x?.gif_url || x?.image_url || x?.url;
+        return u && !usedImageUrls.has(u);
+      });
       if (!picks.length) continue;
-      const pick = picks[Math.floor(Math.random() * Math.min(5, picks.length))];
+      const pick = picks[Math.floor(Math.random() * Math.min(8, picks.length))];
       const mediaUrl = pick.gif_url || pick.image_url || pick.url;
+      usedImageUrls.add(mediaUrl);
       const ir = await fetch(mediaUrl, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) });
       if (!ir.ok) continue;
       const imgBuf = Buffer.from(await ir.arrayBuffer());
@@ -147,6 +151,19 @@ async function fetchRealEgyptianVisualWebp(item, packTitle) {
     } catch {}
   }
   return await makeAnimatedStickerWebp(item.title, item.subtitle, item.color, { pack: packTitle, author: config.developer });
+}
+
+async function fetchUniqueVideoForItem(query, usedVideoIds = new Set()) {
+  try {
+    const out = await ytdlp(['--flat-playlist', '--no-warnings', '--print', 'id', `ytsearch5:${query}`], 20000);
+    const ids = out.trim().split(/\s+/).filter(id => id && !usedVideoIds.has(id));
+    if (ids.length) {
+      const chosenId = ids[0];
+      usedVideoIds.add(chosenId);
+      return await fetchFile('video', `https://youtu.be/${chosenId}`);
+    }
+  } catch {}
+  return await fetchFile('video', query);
 }
 
 async function fetchArabicSoundBuffer(item) {
@@ -263,13 +280,15 @@ export default [
       }
 
       const itemsToSend = pack.items.slice(0, requestedCount);
-      await reply(`⏳ *جاري سحب فيديوهات ${pack.title} وتحويلها لاستيكرات متحركة بصوتها العربي (${itemsToSend.length} استيكر)...* 🔊`);
+      await reply(`⏳ *جاري سحب فيديوهات ${pack.title} وتحويل كل فيديو لاستيكر متحرك بصوته الحقيقي بدون تكرار (${itemsToSend.length} استيكر)...* 🔊`);
       let sent = 0;
+      const usedVideoIds = new Set();
+      const usedImageUrls = new Set();
       for (const item of itemsToSend) {
         try {
-          // 1. محاولة جلب الفيديو المصري الحقيقي (YouTube/TikTok)
+          // 1. محاولة جلب الفيديو المصري الفريد (لصنع الاستيكر المتحرك + الصوت من نفس الفيديو)
           let videoPath = null;
-          try { videoPath = await fetchFile('video', item.query); } catch {}
+          try { videoPath = await fetchUniqueVideoForItem(item.query, usedVideoIds); } catch {}
 
           if (videoPath) {
             try {
@@ -285,10 +304,10 @@ export default [
             }
           }
 
-          // 2. بديل: صورة حقيقية متحركة من بينترست + صوت عربي
+          // 2. بديل: صورة حقيقية غير مكررة متحركة + صوت عربي
           const audioBuf = await fetchArabicSoundBuffer(item);
           const oggBuf = await toTwoPassOpus(audioBuf, 'mp3', { durationSec: 8 });
-          const webpBuf = await fetchRealEgyptianVisualWebp(item, pack.title);
+          const webpBuf = await fetchRealEgyptianVisualWebp(item, pack.title, usedImageUrls);
           await sendNativeSoundSticker(sock, jid, m, { webpBuf, oggBuf, isAnimated: true, size: 256 });
           sent++;
         } catch (err) {
