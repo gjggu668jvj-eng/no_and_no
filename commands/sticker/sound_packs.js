@@ -245,9 +245,9 @@ export default [
     usage: ['.حزمة_مصرية [1-4] | .حزمة_مصرية [1-4] 30 | .حزمة_مصرية [1-4] حزمة'],
     async run({ sock, jid, m, text, reply, react }) {
       const wantBundle = /\bحزمة\b/.test(text || '');
-      const countMatch = (text || '').match(/\b(\d{1,2})\b/g);
+      const wantRandom = /\bعشوائي\b/.test(text || '');
       const wantAll = /\bالكل\b/.test(text || '');
-      let rawClean = (text || '').replace(/\b(حزمة|الكل|صوت)\b/g, '').trim();
+      let rawClean = (text || '').replace(/\b(حزمة|الكل|صوت|عشوائي)\b/g, '').trim();
       const parts = rawClean.split(/\s+/).filter(Boolean);
       const q = (parts[0] || '').toLowerCase();
       const requestedCount = wantAll ? 30 : (parts[1] && /^\d+$/.test(parts[1]) ? Math.min(30, Math.max(1, parseInt(parts[1], 10))) : 5);
@@ -256,7 +256,7 @@ export default [
 
       if (!q || !pack) {
         const list = Object.entries(EGYPTIAN_PACKS)
-          .map(([num, p]) => `│ *[${num}]* ${p.title}\n│    ↳ ${p.desc}\n│    ↳ بالصوت والفيديو: \`.حزمة_مصرية ${num}\` (أو \`.حزمة_مصرية ${num} 30\`) | مجمّعة: \`.حزمة_مصرية ${num} حزمة\``)
+          .map(([num, p]) => `│ *[${num}]* ${p.title}\n│    ↳ ${p.desc}\n│    ↳ فيديو بصوت: \`.حزمة_مصرية ${num}\` | عشوائي: \`.حزمة_مصرية ${num} عشوائي\` | مجمّعة: \`.حزمة_مصرية ${num} حزمة\``)
           .join('\n│\n');
         return reply(`╭━━━〔 🇪🇬 *حزم الاستيكرات المصرية المتحركة (30 استيكر)* 〕━━━╮\n│\n${list}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
       }
@@ -287,7 +287,8 @@ export default [
         return;
       }
 
-      const itemsToSend = pack.items.slice(0, requestedCount);
+      const pool = wantRandom ? [...pack.items].sort(() => Math.random() - 0.5) : pack.items;
+      const itemsToSend = pool.slice(0, requestedCount);
       await reply(`⏳ *جاري سحب فيديوهات ${pack.title} وتحويل كل فيديو لاستيكر متحرك بصوته الحقيقي بدون تكرار (${itemsToSend.length} استيكر)...* 🔊`);
       let sent = 0;
       let lastVidErr = '';
@@ -575,6 +576,52 @@ export default [
       dbPacks.users[uid][mergedName] = { name: mergedName, author: pushName || uid, createdAt: Date.now(), items: combined };
       savePacks(dbPacks);
       return reply(`✅ *تم دمج الحزمتين في "${mergedName}" (${combined.length} استيكر)!*\n💡 لإرسالها مجمّعة: \`.حزمتي ${mergedName}\``);
+    }
+  },
+
+  {
+    name: 'تفاصيل_الحزمة',
+    aliases: ['محتوى_الحزمة', 'pack_info'],
+    desc: 'عرض قائمة كل الاستيكرات داخل حزمة محددة ونوع كل استيكر (صوتي/متحرك/ثابت)',
+    usage: ['.تفاصيل_الحزمة <اسم الحزمة>'],
+    async run({ text, sender, reply }) {
+      const name = (text || '').trim();
+      if (!name) return reply('💡 اكتب اسم الحزمة: `.تفاصيل_الحزمة حزمتي`');
+      const dbPacks = loadPacks();
+      const uid = numOf(sender);
+      const pack = dbPacks.users[uid]?.[name] || dbPacks.public?.[name];
+      if (!pack) return reply(`❌ لا توجد حزمة باسم "${name}".`);
+      if (!pack.items.length) return reply(`⚠️ الحزمة "${name}" فارغة حالياً.`);
+      const lines = pack.items.map((it, i) => {
+        const tag = it.ogg ? '🔊 صوتي' : it.isAnimated ? '🎬 متحرك' : '🖼️ ثابت';
+        return `│ [${String(i + 1).padStart(2, '0')}] ${tag}`;
+      }).join('\n');
+      return reply(`╭━━━〔 📦 *تفاصيل حزمة: ${pack.name}* (${pack.items.length}/${MAX_PACK_STICKERS}) 〕━━━╮\n│ 👤 *المؤلف:* ${pack.author || 'غير معروف'}\n│\n${lines}\n│\n│ 💡 لحذف رقم معين: \`.حذف_من_الحزمة ${pack.name} <الرقم>\`\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
+    }
+  },
+
+  {
+    name: 'نسخ_حزمة',
+    aliases: ['استيراد_حزمة', 'clone_pack'],
+    desc: 'نسخ أي حزمة من مكتبة الجروب العامة إلى حزمك الخاصة للتعديل عليها',
+    usage: ['.نسخ_حزمة <اسم الحزمة العامة>'],
+    async run({ text, sender, pushName, reply }) {
+      const name = (text || '').trim();
+      if (!name) return reply('💡 اكتب اسم الحزمة من مكتبة الجروب: `.نسخ_حزمة <الاسم>`');
+      const dbPacks = loadPacks();
+      const pubPack = dbPacks.public?.[name];
+      if (!pubPack) return reply(`❌ لا توجد حزمة عامة باسم "${name}" في \`.حزم_الجروب\`.`);
+      const uid = numOf(sender);
+      dbPacks.users[uid] ??= {};
+      const newName = dbPacks.users[uid][name] ? `${name}_نسخة` : name;
+      dbPacks.users[uid][newName] = {
+        name: newName,
+        author: pushName || uid,
+        createdAt: Date.now(),
+        items: [...pubPack.items]
+      };
+      savePacks(dbPacks);
+      return reply(`✅ *تم نسخ حزمة "${name}" إلى حسابك باسم "${newName}" (${pubPack.items.length} استيكر)!*\n💡 أرسلها الآن بـ: \`.حزمتي ${newName}\``);
     }
   }
 ];

@@ -263,10 +263,11 @@ async function start() {
       markOnlineOnConnect: true,
       syncFullHistory: false,
       msgRetryCounterCache,
-      getMessage: async key => ({ conversation: '' }),
+      getMessage: async key => getStoredMessage(key?.id)?.message || undefined,
       shouldIgnoreJid: jid => jid?.endsWith('@broadcast') || jid?.includes('status'),
     });
     setMainSocket(sock);
+    global.__activeMainSock = sock;
 
     sock.ev.on('creds.update', saveCreds);
 
@@ -398,24 +399,32 @@ async function start() {
       if (connection === 'close') {
         isConnecting = false;
         const code = lastDisconnect?.error?.output?.statusCode;
+        const errMsg = lastDisconnect?.error?.message || '';
+        console.log(`🔌 [انقطع الاتصال] code=${code || 'unknown'} | ${errMsg}`);
+
+        if (global.__isShuttingDown) return;
+
         if (code === DisconnectReason.loggedOut) {
           pairingRequested = false;
           if (sessionRestoredFromEnv && !wasEverConnected) {
             console.log('🔴 تحذير مهم: كود SESSION_CREDS الموجود في Railway تم إلغاء ربطه من الهاتف أو انتهت صلاحيته (401 Logged Out)!');
-            console.log('💡 الحل: اربط البوت مرة واحدة بكود الربط الجديد الآن، ثم اكتب .تثبيت_الجلسة في واتساب وانسخ الكود الجديد وضعه في SESSION_CREDS على Railway.');
+            console.log('💡 الحل: اربط البوت مرة واحدة بالباركود، ثم اكتب .تثبيت_الجلسة في واتساب وانسخ الكود الجديد وضعه في SESSION_CREDS على Railway.');
             sessionRestoredFromEnv = false;
           } else if (sock.authState.creds.registered) {
-            console.log('🔴 تم تسجيل الخروج من الهاتف. جاري مسح الجلسة القديمة...');
+            console.log('🔴 تم تسجيل الخروج من الهاتف (401). جاري مسح الجلسة القديمة...');
           } else {
-            console.log('🔄 تنظيف مفاتيح المصافحة المؤقتة لتوليد كود ربط جديد ومستقر...');
+            console.log('🔄 تنظيف مفاتيح المصافحة المؤقتة لتوليد ربط جديد ومستقر...');
           }
           clearSessionFiles();
           setTimeout(start, 6000);
+        } else if (code === DisconnectReason.connectionReplaced || code === 440) {
+          console.log('⚠️ تم استبدال الاتصال مؤقتاً (440 Connection Replaced) — غالباً أثناء تحديث السيرفر. انتظار 12 ثانية قبل إعادة المحاولة...');
+          setTimeout(start, 12000);
         } else if (code === DisconnectReason.restartRequired || code === 515) {
           console.log('⚡ تم تأكيد الربط بنجاح! جاري تثبيت الجلسة والاتصال...');
           setTimeout(start, 2000);
         } else {
-          const waitTime = sock.authState.creds.registered ? 2000 : 15000;
+          const waitTime = sock.authState.creds.registered ? 3500 : 15000;
           setTimeout(start, waitTime);
         }
       }
@@ -566,5 +575,13 @@ async function start() {
     setTimeout(start, 5000);
   }
 }
+
+const gracefulExit = () => {
+  global.__isShuttingDown = true;
+  try { global.__activeMainSock?.ws?.close?.(); } catch {}
+  setTimeout(() => process.exit(0), 400);
+};
+process.on('SIGTERM', gracefulExit);
+process.on('SIGINT', gracefulExit);
 
 start();
