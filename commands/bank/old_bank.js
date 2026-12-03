@@ -130,7 +130,10 @@ export default [
       const left = cooldown(u, 'rob', 3600000);
       if (left) return wait(reply, left);
 
-      // فحص وثيقة التأمين أولاً
+      // فحص درع الحماية 24 ساعة ووثيقة التأمين أولاً
+      if (t.shield24h && t.shield24h > Date.now()) {
+        return reply(`🛡️ فشلت السرقة! @${numOf(target)} محمي بدرع الحماية (24 ساعة) ولا يمكن سرقته!`, [target]);
+      }
       if (t.insurance && t.insurance > Date.now()) {
         return reply(`🛡️ فشلت السرقة! @${numOf(target)} يمتلك وثيقة تأمين مصرفية سارية المفعول تحميه بالكامل!`, [target]);
       }

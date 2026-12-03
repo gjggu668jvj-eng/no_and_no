@@ -13,6 +13,11 @@ import { games } from './lib/state.js';
 import { humanize } from './lib/humanizer.js';
 import { getActiveTheme, getThemeBanner, getThemeReaction, isCardImageEnabled } from './lib/theme_engine.js';
 import { sendMainMenuWithSections, sendSectionMenuWithCommands } from './lib/interactive.js';
+import { containsHeavyProfanity } from './lib/profanity_filter.js';
+import { queryCustomAI } from './lib/no_ai_engine.js';
+
+const groupSpamMap = new Map();
+const memberModeCooldown = new Map();
 
 const logger = pino({ level: 'silent' });
 const metaCache = new Map();
@@ -325,6 +330,49 @@ export async function handle(sock, m) {
       }
       return;
     }
+    if (g.antiprofanity && text) {
+      const prof = containsHeavyProfanity(text);
+      if (prof.matched) {
+        if (isBotAdmin) await sock.sendMessage(jid, { delete: m.key }).catch(() => {});
+        const k = numOf(sender);
+        g.warns[k] = (g.warns[k] || 0) + 1;
+        const n = g.warns[k];
+        let msg = `┏━━━〔 🛡️ *فلتر الشتايم الثقيلة* 〕━━━┓\n┃ 🚫 ممنوع الألفاظ البذيئة يا @${k}!\n┃ ⚠️ تحذير: *${n} / 3*\n`;
+        if (n >= 3 && isBotAdmin) {
+          await sock.groupParticipantsUpdate(jid, [sender], 'remove').catch(() => {});
+          delete g.warns[k];
+          msg += `┃ 👢 تم طردك تلقائياً لتجاوزك 3 تحذيرات.\n`;
+        }
+        msg += `┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛`;
+        save();
+        await reply(msg, [sender]);
+        return;
+      }
+    }
+    if (Array.isArray(g.blockMedia) && g.blockMedia.length && isBotAdmin) {
+      const blocked =
+        (g.blockMedia.includes('stickers') && m.message?.stickerMessage) ||
+        (g.blockMedia.includes('voice') && m.message?.audioMessage) ||
+        (g.blockMedia.includes('image') && m.message?.imageMessage) ||
+        (g.blockMedia.includes('video') && m.message?.videoMessage);
+      if (blocked) {
+        await sock.sendMessage(jid, { delete: m.key }).catch(() => {});
+        return;
+      }
+    }
+    if (g.antispam) {
+      const spKey = `${jid}:${numOf(sender)}`;
+      const now = Date.now();
+      const arr = (groupSpamMap.get(spKey) || []).filter(ts => now - ts < 4000);
+      arr.push(now);
+      groupSpamMap.set(spKey, arr);
+      if (arr.length >= 5) {
+        groupSpamMap.set(spKey, []);
+        if (isBotAdmin) await sock.sendMessage(jid, { delete: m.key }).catch(() => {});
+        await reply(`⚠️ هدي اللعب يا @${numOf(sender)}! ممنوع السبام في الجروب.`, [sender]);
+        return;
+      }
+    }
     if (g.badwords.length && g.badwords.some(w => text.includes(w))) {
       if (isBotAdmin) {
         await sock.sendMessage(jid, { delete: m.key }).catch(() => {});
@@ -384,6 +432,13 @@ export async function handle(sock, m) {
             return reply(`╭━━━〔 🔢 *تخمين غير صحيح* 〕━━━╮\n│\n│ ${n < activeGame.answer ? '⬆️ الرقم المطلوب *أكبر* من ذلك!' : '⬇️ الرقم المطلوب *أصغر* من ذلك!'}\n│ 🎯 متبقي: *${activeGame.tries}* محاولات\n│\n╰━━━━━━━━━━━━━━━━━━━━━╯`);
           }
         }
+      } else if (activeGame.type === 'typing' && normAr(text) === normAr(activeGame.sentence)) {
+        games.delete(jid);
+        const prize = randInt(150, 250);
+        const secTaken = ((Date.now() - activeGame.startedAt) / 1000).toFixed(1);
+        u.money += prize;
+        save();
+        return reply(`┏━━━〔 ⌨️ *فائز تحدي الكتابة!* 〕━━━┓\n┃ 🏆 أسرع وأدق إجابة من @${numOf(sender)}!\n┃ ⏱️ الزمن: *${secTaken}* ثانية\n┃ 💰 الجائزة: *+${money(prize)}* 💵\n┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛`, [sender]);
       } else if (activeGame.answers && activeGame.answers.some(a => normAr(a) === normAr(text))) {
         games.delete(jid);
         const prize = randInt(80, 160);
@@ -448,6 +503,21 @@ export async function handle(sock, m) {
     } catch {
       return reply(botText);
     }
+  }
+
+  // ===== وضع العضو العادي في الجروب (رد تلقائي بالعامية المصرية) =====
+  if (isGroup && g?.memberMode && !isCmd && !m.key.fromMe && text.length >= 2) {
+    const now = Date.now();
+    const lastGrp = memberModeCooldown.get(jid) || 0;
+    if (now - lastGrp > 15000) {
+      memberModeCooldown.set(jid, now);
+      try {
+        const res = await queryCustomAI(`${jid}_member`, `رد على الرسالة دي في الجروب بجملة واحدة قصيرة أو سطرين بالعامية المصرية كأنك صاحبهم وعضو عادي بيهزر معاهم بدون أي رسمية:\n"${text}"`, '1');
+        const txt = typeof res === 'string' ? res : res?.text;
+        if (txt) return sock.sendMessage(jid, { text: txt.trim() }, { quoted: m }).catch(() => {});
+      } catch {}
+    }
+    return;
   }
 
   // تحديد البادئة المستخدمة (يدعم الأوامر ببادئة وبدون بادئة)

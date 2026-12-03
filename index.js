@@ -329,6 +329,30 @@ async function start() {
         console.log(`========================================\n`);
         initAutoBackup(sock);
 
+        // 🌙 جدولة القفل الليلي التلقائي للمجموعات بتوقيت مصر (كل 60 ثانية)
+        if (!global.__nightLockInterval) {
+          global.__nightLockInterval = setInterval(async () => {
+            try {
+              const egyptHour = parseInt(new Date().toLocaleString('en-US', { timeZone: 'Africa/Cairo', hour: 'numeric', hour12: false }), 10);
+              for (const [gid, gData] of Object.entries(db.groups || {})) {
+                if (!gData?.nightLock) continue;
+                const { closeH, openH, lastState } = gData.nightLock;
+                const shouldClose = closeH > openH
+                  ? (egyptHour >= closeH || egyptHour < openH)
+                  : (egyptHour >= closeH && egyptHour < openH);
+                const targetState = shouldClose ? 'announcement' : 'not_announcement';
+                if (lastState !== targetState && global.__activeMainSock) {
+                  gData.nightLock.lastState = targetState;
+                  await global.__activeMainSock.groupSettingUpdate(gid, targetState).catch(() => {});
+                  await global.__activeMainSock.sendMessage(gid, {
+                    text: shouldClose ? '🌙 *تم تفعيل القفل الليلي التلقائي للجروب (توقيت مصر).* تصبحون على خير!' : '☀️ *تم فتح الجروب تلقائياً (توقيت مصر).* صباح الخير!'
+                  }).catch(() => {});
+                }
+              }
+            } catch {}
+          }, 60000);
+        }
+
         // 📢 جلب وحفظ بيانات القناة (مؤجل 4 ثوانٍ لتجنب ضغط الاتصال الأولي على واتساب)
         setTimeout(async () => {
           try {
