@@ -106,11 +106,11 @@ export default [
 
   {
     name: 'تثبيت_الجلسة',
-    aliases: ['كود_الجلسة', 'حفظ_الجلسة', 'session_creds'],
+    aliases: ['تثبيتالجلسه', 'تثبيت_جلسة', 'تثبيت_الجلسه', 'كود_الجلسة', 'حفظ_الجلسة', 'session_creds'],
     desc: 'استخراج كود تثبيت الجلسة (SESSION_CREDS) لمنع فصل البوت عند تحديث السيرفر على Railway',
-    usage: ['.تثبيت_الجلسة'],
+    usage: ['.تثبيت_الجلسة', '.تثبيت_الجلسة هنا'],
     owner: true,
-    async run({ sock, jid, sender, isGroup, reply, react }) {
+    async run({ sock, jid, m, sender, isGroup, text, reply, react }) {
       const fs = await import('fs');
       const path = await import('path');
       const credsPath = path.default.join(process.cwd(), 'session', 'creds.json');
@@ -127,15 +127,26 @@ export default [
         }
         const botPhone = parsed?.me?.id ? parsed.me.id.split(':')[0].split('@')[0] : 'غير معروف';
         const b64 = Buffer.from(raw, 'utf8').toString('base64');
-        const targetDm = isGroup ? sender : jid;
 
-        await sock.sendMessage(targetDm, {
-          text: `🔐 *كود تثبيت الجلسة الدائم (SESSION_CREDS):*\n📱 *الرقم المسجل:* +${botPhone}\n\nانسخ الرسالة التالية بالكامل وضعها في Railway > Variables باسم:\n\`SESSION_CREDS\`\n\n⚠️ *ملاحظة هامة:* تأكد أن متغير \`BOT_NUMBER\` في Railway يطابق هذا الرقم أو لا تقم بإلغاء ربط الجهاز من الهاتف.`
-        });
-        await sock.sendMessage(targetDm, { text: b64 });
+        // طباعة الكود في Railway Deploy Logs أيضاً لسهولة نسخه في أي وقت
+        console.log(`🔐 [SESSION_CREDS للرقم +${botPhone}]:\n${b64}`);
 
-        if (isGroup) {
-          return reply('🔐 *تم إرسال كود تثبيت الجلسة إلى الخاص بك بأمان!* راجع رسائل الخاص لتثبيته في Railway.');
+        const sendHere = /\bهنا\b/.test(text || '');
+        const targets = sendHere
+          ? [jid]
+          : [...new Set([isGroup ? m?.key?.participant : jid, sender].filter(Boolean))];
+
+        for (const targetDm of targets) {
+          try {
+            await sock.sendMessage(targetDm, {
+              text: `🔐 *كود تثبيت الجلسة الدائم (SESSION_CREDS):*\n📱 *الرقم المسجل:* +${botPhone}\n\nانسخ الرسالة التالية بالكامل وضعها في Railway > Variables باسم:\n\`SESSION_CREDS\``
+            });
+            await sock.sendMessage(targetDm, { text: b64 });
+          } catch {}
+        }
+
+        if (isGroup && !sendHere) {
+          return reply('🔐 *تم إرسال كود تثبيت الجلسة إلى الخاص (وإلى Deploy Logs في Railway)!*\n💡 إذا لم يصلك في الخاص، اكتب: `.تثبيت_الجلسة هنا` أو انسخه من Railway Logs.');
         }
       } catch (e) {
         return reply('❌ تعذر استخراج الجلسة: ' + e.message);
