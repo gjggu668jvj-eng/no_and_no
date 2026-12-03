@@ -56,6 +56,9 @@ function parseZipEntries(buf) {
 }
 
 export function unpackDocxBuffer(docxBuf) {
+  if (docxBuf?.length >= 8 && docxBuf[0] === 0xD0 && docxBuf[1] === 0xCF && docxBuf[2] === 0x11 && docxBuf[3] === 0xE0) {
+    throw new Error('🔒 هذا الملف مشفر بالكامل بكلمة سر فتح (Encrypt with Password)، ولا يمكن فكه بدون كلمة المرور الأصلية.\n💡 الأمر يفك حماية التعديل (Restrict Editing) ويستخرج النصوص من ملفات .docx غير المشفرة كلياً.');
+  }
   const entries = parseZipEntries(docxBuf);
   const docEntry = entries.find(e => e.name === 'word/document.xml');
   if (!docEntry) throw new Error('الملف لا يحتوي على بنية Word (.docx) صالحة');
@@ -144,22 +147,27 @@ export default [
     aliases: ['صورة_عادية', 'عرض', 'هات_الصورة', 'فك_الصورة', 'التقاط', 'كشف_السر', 'readviewonce', 'rvo', 'فك_وورد'],
     desc: 'فك تشفير رسائل العرض لمرة واحدة (صورة/فيديو) + فك وقراءة ملفات Word (.docx) وإزالة حماية التعديل عنها',
     async run({ sock, jid, m, quoted, reply }) {
-      if (!quoted || !quoted.message) {
-        return reply('⚠️ يرجى الرد على رسالة عرض لمرة واحدة (صورة/فيديو) أو ملف *Word (.docx)* لتفكيكه.');
+      const directDocMsg = m?.message?.documentMessage || m?.message?.documentWithCaptionMessage?.message?.documentMessage;
+      const target = (quoted && quoted.message)
+        ? { id: quoted.id, participant: quoted.participant, message: quoted.message, isDirect: false }
+        : (directDocMsg ? { id: m.key?.id, participant: m.key?.participant || m.participant, message: m.message, isDirect: true } : null);
+
+      if (!target) {
+        return reply('⚠️ يرجى الرد على رسالة عرض لمرة واحدة (صورة/فيديو) أو ملف *Word (.docx)* — أو إرسال ملف الـ Word مع كتابة *.فك* في الوصف.');
       }
 
       try {
         // فحص الذاكرة المخزنة لجلب الرسالة الأصلية بمفاتيح التشفير الكاملة
-        const stored = getStoredMessage(quoted.id);
-        const origMsg = stored?.message || quoted.message;
+        const stored = !target.isDirect ? getStoredMessage(target.id) : null;
+        const origMsg = stored?.message || target.message;
 
         if (stored?.media) {
-          const senderTag = (stored.participant || quoted.participant || '').split('@')[0];
+          const senderTag = (stored.participant || target.participant || '').split('@')[0];
           const caption = `🔓 *تم فك تشفير وسائط العرض لمرة واحدة بنجاح!* ✨\n\n👤 أرسلها: @${senderTag}\n👁️ تم إظهارها بشكل دائم للجميع!`;
           if (stored.mime?.startsWith('image/')) {
-            return await sock.sendMessage(jid, { image: stored.media, caption, mentions: [stored.participant || quoted.participant].filter(Boolean) }, { quoted: m });
+            return await sock.sendMessage(jid, { image: stored.media, caption, mentions: [stored.participant || target.participant].filter(Boolean) }, { quoted: m });
           } else if (stored.mime?.startsWith('video/')) {
-            return await sock.sendMessage(jid, { video: stored.media, caption, mentions: [stored.participant || quoted.participant].filter(Boolean) }, { quoted: m });
+            return await sock.sendMessage(jid, { video: stored.media, caption, mentions: [stored.participant || target.participant].filter(Boolean) }, { quoted: m });
           }
         }
 
@@ -175,7 +183,7 @@ export default [
 
         if (isWordDoc) {
           const docBuf = await downloadMediaMessage(
-            { key: { remoteJid: jid, id: quoted.id, participant: quoted.participant }, message: inner },
+            { key: { remoteJid: jid, id: target.id, participant: target.participant }, message: inner },
             'buffer',
             {},
             { logger, reuploadRequest: sock.updateMediaMessage }
@@ -222,7 +230,7 @@ export default [
         }
 
         const buffer = await downloadMediaMessage(
-          { key: { remoteJid: jid, id: quoted.id, participant: quoted.participant }, message: inner },
+          { key: { remoteJid: jid, id: target.id, participant: target.participant }, message: inner },
           'buffer',
           {},
           { logger, reuploadRequest: sock.updateMediaMessage }
@@ -230,16 +238,16 @@ export default [
 
         if (!buffer) return reply('❌ تعذر تحميل الوسائط من الرسالة.');
 
-        const senderTag = (quoted.participant || stored?.participant || '').split('@')[0];
+        const senderTag = (target.participant || stored?.participant || '').split('@')[0];
         const caption = `🔓 *تم فك تشفير وسائط العرض لمرة واحدة بنجاح!* ✨\n\n👤 أرسلها: @${senderTag}\n👁️ تم تحويلها لميديا دائمة للجميع.`;
 
         if (isImage) {
-          await sock.sendMessage(jid, { image: buffer, caption, mentions: [quoted.participant || stored?.participant].filter(Boolean) }, { quoted: m });
+          await sock.sendMessage(jid, { image: buffer, caption, mentions: [target.participant || stored?.participant].filter(Boolean) }, { quoted: m });
         } else {
-          await sock.sendMessage(jid, { video: buffer, caption, mentions: [quoted.participant || stored?.participant].filter(Boolean) }, { quoted: m });
+          await sock.sendMessage(jid, { video: buffer, caption, mentions: [target.participant || stored?.participant].filter(Boolean) }, { quoted: m });
         }
       } catch (err) {
-        reply(`❌ فشل فك وسائط المرة الواحدة: ${err.message}`);
+        reply(`❌ فشل التفكيك: ${err.message}`);
       }
     }
   }
