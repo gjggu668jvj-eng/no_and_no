@@ -67,30 +67,41 @@ export function unpackDocxBuffer(docxBuf) {
   const paragraphs = [];
   const pMatches = xml.match(/<w:p\b[\s\S]*?<\/w:p>/g) || [];
   for (const p of pMatches) {
-    const texts = [...p.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)].map(m => m[1]);
-    const line = texts.join('').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').trim();
+    const texts = [...p.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m => m[1]);
+    const line = texts
+      .join('')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .trim();
     if (line) paragraphs.push(line);
   }
   const fullText = paragraphs.join('\n');
 
   let wasProtected = false;
-  let unlockedBuf = null;
+  let hasPasswordHash = false;
+  let unlockedBuf = docxBuf;
   const settingsEntry = entries.find(e => e.name === 'word/settings.xml');
   if (settingsEntry) {
     const sXml = settingsEntry.data.toString('utf8');
-    if (/<w:(documentProtection|writeProtection)\b/.test(sXml)) {
+    if (/<w:(documentProtection|writeProtection|readOnlyRecommended)\b/.test(sXml)) {
       wasProtected = true;
+      hasPasswordHash = /w:hash\s*=/.test(sXml);
       const cleaned = sXml
         .replace(/<w:documentProtection\b[^>]*\/>/g, '')
         .replace(/<w:documentProtection\b[\s\S]*?<\/w:documentProtection>/g, '')
         .replace(/<w:writeProtection\b[^>]*\/>/g, '')
-        .replace(/<w:writeProtection\b[\s\S]*?<\/w:writeProtection>/g, '');
+        .replace(/<w:writeProtection\b[\s\S]*?<\/w:writeProtection>/g, '')
+        .replace(/<w:readOnlyRecommended\b[^>]*\/>/g, '')
+        .replace(/<w:readOnlyRecommended\b[\s\S]*?<\/w:readOnlyRecommended>/g, '');
       settingsEntry.data = Buffer.from(cleaned, 'utf8');
       unlockedBuf = buildZipBuffer(entries);
     }
   }
 
-  return { text: fullText, paragraphsCount: paragraphs.length, wasProtected, unlockedBuf };
+  return { text: fullText, paragraphsCount: paragraphs.length, wasProtected, hasPasswordHash, unlockedBuf };
 }
 
 export default [
@@ -190,22 +201,22 @@ export default [
           );
           if (!docBuf) return reply('❌ تعذر تحميل ملف الـ Word.');
           const unpacked = unpackDocxBuffer(docBuf);
+          const pwdNote = unpacked.hasPasswordHash
+            ? 'ملف Word يحفظ الباسورد كـ Hash مشفر باتجاه واحد ولا يخزن النص الأصلي، لكن تم فك القفل بالكامل ✅'
+            : (unpacked.wasProtected ? 'تمت إزالة قفل التعديل بدون الحاجة لباسورد ✅' : 'لا يوجد باسورد تعديل على الملف ✅');
           const header = `🔓 *تم فك ملف Word بنجاح!* 📄\n` +
             `📌 *الملف:* ${docMsg.fileName || 'document.docx'}\n` +
             `📝 *عدد الفقرات:* ${unpacked.paragraphsCount}\n` +
-            `🛡️ *حالة الحماية:* ${unpacked.wasProtected ? 'تم فك قفل التعديل وكلمة سر الحماية ✅' : 'الملف مفتوح للتعديل بالفعل ✅'}`;
+            `🛡️ *حالة الحماية:* ${unpacked.wasProtected ? 'تم فك قفل التعديل وكلمة سر الحماية ✅' : 'الملف مفتوح للتعديل بالفعل ✅'}\n` +
+            `🔑 *الباسورد:* ${pwdNote}`;
 
-          if (unpacked.unlockedBuf) {
-            const outName = (docMsg.fileName || 'document.docx').replace(/\.(docx|docm)$/i, '_unlocked.docx');
-            await sock.sendMessage(jid, {
-              document: unpacked.unlockedBuf,
-              mimetype: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-              fileName: outName,
-              caption: header
-            }, { quoted: m });
-          } else {
-            await reply(header);
-          }
+          const outName = (docMsg.fileName || 'document.docx').replace(/\.(docx|docm)$/i, '_unlocked.docx');
+          await sock.sendMessage(jid, {
+            document: unpacked.unlockedBuf,
+            mimetype: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            fileName: outName,
+            caption: header
+          }, { quoted: m });
 
           if (unpacked.text) {
             if (unpacked.text.length > 3500) {
