@@ -219,14 +219,14 @@ export async function handle(sock, m) {
     })?.admin;
   }
 
+  const dynOwners = Array.isArray(db.settings.owners) ? db.settings.owners.map(String) : [];
   const isOwner = Boolean(
     m.key.fromMe ||
     sn.some(n => {
       const rn = resolvePhone(n);
-      return config.owners.includes(n) || config.owners.includes(rn) || botNumbers.includes(n) || botNumbers.includes(rn);
+      return config.owners.includes(n) || config.owners.includes(rn) || dynOwners.includes(n) || dynOwners.includes(rn) || botNumbers.includes(n) || botNumbers.includes(rn);
     })
   );
-  if (isOwner) isAdmin = true;
   const isCoOwner = Boolean(
     isOwner ||
     sn.some(n => {
@@ -234,13 +234,14 @@ export async function handle(sock, m) {
       return (config.coOwners || []).includes(n) || (config.coOwners || []).includes(rn);
     })
   );
-  const assistantData = db.settings.assistants?.[sender] || db.settings.assistants?.[numOf(sender) + '@s.whatsapp.net'] || null;
+  const assistantData = db.settings.assistants?.[sender] || db.settings.assistants?.[numOf(sender) + '@s.whatsapp.net'] || db.settings.assistants?.[numOf(sender)] || null;
   const isAssistant = Boolean(assistantData);
   const assistantPerms = assistantData?.perms || [];
+  if (isOwner || isCoOwner || (isAssistant && assistantPerms.includes('كاملة'))) isAdmin = true;
 
   const isBanned = (db.settings.banned || []).some(b => sn.includes(numOf(b)) || b === sender || b === numOf(sender));
-  if (!isOwner && isBanned) return;
-  if (!isOwner && !isAssistant && db.settings.mode === 'private') {
+  if (!isOwner && !isCoOwner && isBanned) return;
+  if (!isOwner && !isCoOwner && !isAssistant && db.settings.mode === 'private') {
     console.log(`🔒 تم تجاهل أمر من ${sender} لأن البوت في الوضع الخاص.`);
     return;
   }
@@ -644,7 +645,7 @@ export async function handle(sock, m) {
     return;
   }
 
-  if (!isOwner && (db.settings.disabled || []).includes(cmd.name)) {
+  if (!isOwner && !isCoOwner && (db.settings.disabled || []).includes(cmd.name)) {
     return reply('🚫 هذا الأمر معطّل مؤقتاً من قِبل إدارة البوت.');
   }
 
@@ -673,9 +674,9 @@ export async function handle(sock, m) {
   }
 
   if (cmd.group && !isGroup) return reply('⛔ هذا الأمر مخصص للمجموعات فقط.');
-  if (cmd.admin && !(isAdmin || isOwner)) return reply('⛔ هذا الأمر مخصص لمشرفي المجموعة فقط.');
+  if (cmd.admin && !(isAdmin || isOwner || isCoOwner)) return reply('⛔ هذا الأمر مخصص لمشرفي المجموعة فقط.');
   if (cmd.botAdmin && !isBotAdmin) return reply('⚠️ يجب ترقية البوت لمشرف أولاً ليتمكن من تنفيذ هذا الأمر.');
-  if (cmd.section === 'games' && isGroup && g.games === false) return reply('🎮 تم تعطيل الألعاب في هذه المجموعة من قِبل الأدمن.');
+  if (cmd.section === 'games' && isGroup && g.games === false && !(isOwner || isCoOwner)) return reply('🎮 تم تعطيل الألعاب في هذه المجموعة من قِبل الأدمن.');
 
   // تحديد الهدف (منشن / رد على رسالة / رقم)
   let quotedParticipant = ci?.participantPn || ci?.participant || ci?.participantAlt || null;
@@ -728,7 +729,7 @@ export async function handle(sock, m) {
   };
 
   const c = {
-    sock, m, cmd, jid, sender, isGroup, isAdmin, isBotAdmin, isOwner, meta,
+    sock, m, cmd, jid, sender, isGroup, isAdmin, isBotAdmin, isOwner, isCoOwner, isAssistant, meta,
     args: rawArgs, text: rawArgs.join(' '), rest, restText: rest.join(' '),
     target, mentioned, quoted, quotedText, pushName: m.pushName || 'عضو',
     reply, send, react, getMedia, pid, partOf, u, g, prefix: usedPrefix,
@@ -763,7 +764,7 @@ export async function handle(sock, m) {
   };
 
   // حماية ضد سبام الأوامر في المجموعات الكبيرة (1.5 ثانية كول داون لحماية الرقم من التقييد)
-  if (!isOwner && !isAssistant) {
+  if (!isOwner && !isCoOwner && !isAssistant) {
     const userLastCmd = userCooldown.get(sender) || 0;
     const now = Date.now();
     if (now - userLastCmd < 1500) {
