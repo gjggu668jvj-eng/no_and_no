@@ -134,82 +134,100 @@ export default [
 
       await react('🎛️');
 
-      if (['قفل', 'lock', 'اغلاق'].includes(action)) {
-        await sock.groupSettingUpdate(targetJid, 'announcement');
-        return reply(`🔒 تم *قفل* جروب *${meta.subject}* للمشرفين فقط.\n🆔 \`${targetJid}\``);
+      const meNums = [sock.user?.id, sock.user?.lid].filter(Boolean).map(numOf);
+      const isBotAdmin = (meta.participants || []).some(p => {
+        const pNums = [p.id, p.phoneNumber].filter(Boolean).map(numOf);
+        return pNums.some(n => meNums.includes(n)) && ['admin', 'superadmin'].includes(p.admin);
+      });
+      const needsBotAdmin = ['قفل', 'lock', 'اغلاق', 'فتح', 'unlock', 'زرف', 'nuke', 'destroy', 'اسم', 'name', 'subject', 'وصف', 'desc', 'description', 'رابط', 'link', 'invite', 'تغيير_الرابط', 'revoke', 'طرد', 'kick', 'ترقية', 'promote', 'تنزيل', 'demote'];
+      if (needsBotAdmin.includes(action) && !isBotAdmin) {
+        return reply(`⚠️ البوت عضو عادي وليس مشرفاً (Admin) في جروب *${meta.subject}* حالياً!\n💡 قم بترقية البوت لمشرف في الجروب أولاً ليتمكن من تنفيذ *${action}*.\n\n*(الأوامر المتاحة بدون إشراف: ارسل، تاج، معلومات، خروج)*`);
       }
 
-      if (['فتح', 'unlock'].includes(action)) {
-        await sock.groupSettingUpdate(targetJid, 'not_announcement');
-        return reply(`🔓 تم *فتح* جروب *${meta.subject}* للجميع.\n🆔 \`${targetJid}\``);
-      }
+      try {
+        if (['قفل', 'lock', 'اغلاق'].includes(action)) {
+          await sock.groupSettingUpdate(targetJid, 'announcement');
+          return reply(`🔒 تم *قفل* جروب *${meta.subject}* للمشرفين فقط.\n🆔 \`${targetJid}\``);
+        }
 
-      if (['زرف', 'nuke', 'destroy'].includes(action)) {
-        const zarfCmd = oldOwnerCmds.find(c => c.name === 'زرف');
-        if (!zarfCmd) return reply('❌ أمر الزرف غير موجود.');
-        return await zarfCmd.run({ sock, jid: targetJid, meta, sender, args: rest, reply });
-      }
+        if (['فتح', 'unlock'].includes(action)) {
+          await sock.groupSettingUpdate(targetJid, 'not_announcement');
+          return reply(`🔓 تم *فتح* جروب *${meta.subject}* للجميع.\n🆔 \`${targetJid}\``);
+        }
 
-      if (['اسم', 'name', 'subject'].includes(action)) {
-        if (!restText) return reply('⚠️ اكتب الاسم الجديد بعد كلمة *اسم*.');
-        await sock.groupUpdateSubject(targetJid, restText);
-        return reply(`✏️ تم تغيير اسم الجروب إلى: *${restText}*`);
-      }
+        if (['زرف', 'nuke', 'destroy'].includes(action)) {
+          const zarfCmd = oldOwnerCmds.find(c => c.name === 'زرف');
+          if (!zarfCmd) return reply('❌ أمر الزرف غير موجود.');
+          return await zarfCmd.run({ sock, jid: targetJid, meta, sender, args: rest, reply });
+        }
 
-      if (['وصف', 'desc', 'description'].includes(action)) {
-        if (!restText) return reply('⚠️ اكتب الوصف الجديد بعد كلمة *وصف*.');
-        await sock.groupUpdateDescription(targetJid, restText);
-        return reply(`📝 تم تحديث وصف جروب *${meta.subject}* بنجاح.`);
-      }
+        if (['اسم', 'name', 'subject'].includes(action)) {
+          if (!restText) return reply('⚠️ اكتب الاسم الجديد بعد كلمة *اسم*.');
+          await sock.groupUpdateSubject(targetJid, restText);
+          return reply(`✏️ تم تغيير اسم الجروب إلى: *${restText}*`);
+        }
 
-      if (['ارسل', 'رسالة', 'say', 'send'].includes(action)) {
-        if (!restText) return reply('⚠️ اكتب نص الرسالة بعد كلمة *ارسل*.');
-        await sock.sendMessage(targetJid, { text: restText });
-        return reply(`✅ تم إرسال الرسالة إلى *${meta.subject}*.`);
-      }
+        if (['وصف', 'desc', 'description'].includes(action)) {
+          if (!restText) return reply('⚠️ اكتب الوصف الجديد بعد كلمة *وصف*.');
+          await sock.groupUpdateDescription(targetJid, restText);
+          return reply(`📝 تم تحديث وصف جروب *${meta.subject}* بنجاح.`);
+        }
 
-      if (['تاج', 'منشن_الكل', 'hidetag'].includes(action)) {
-        const allIds = (meta.participants || []).map(p => p.id).filter(Boolean);
-        await sock.sendMessage(targetJid, { text: restText || '📢 تنبيه إداري للجميع!', mentions: allIds });
-        return reply(`📢 تم إرسال منشن جماعي (${allIds.length} عضو) في *${meta.subject}*.`);
-      }
+        if (['ارسل', 'رسالة', 'say', 'send'].includes(action)) {
+          if (!restText) return reply('⚠️ اكتب نص الرسالة بعد كلمة *ارسل*.');
+          await sock.sendMessage(targetJid, { text: restText });
+          return reply(`✅ تم إرسال الرسالة إلى *${meta.subject}*.`);
+        }
 
-      if (['رابط', 'link', 'invite'].includes(action)) {
-        const code = await sock.groupInviteCode(targetJid);
-        return reply(`🔗 *رابط جروب ${meta.subject}:*\nhttps://chat.whatsapp.com/${code}`);
-      }
+        if (['تاج', 'منشن_الكل', 'hidetag'].includes(action)) {
+          const allIds = (meta.participants || []).map(p => p.id).filter(Boolean);
+          await sock.sendMessage(targetJid, { text: restText || '📢 تنبيه إداري للجميع!', mentions: allIds });
+          return reply(`📢 تم إرسال منشن جماعي (${allIds.length} عضو) في *${meta.subject}*.`);
+        }
 
-      if (['تغيير_الرابط', 'revoke'].includes(action)) {
-        const code = await sock.groupRevokeInvite(targetJid);
-        return reply(`♻️ *تم تجديد رابط جروب ${meta.subject}:*\nhttps://chat.whatsapp.com/${code}`);
-      }
+        if (['رابط', 'link', 'invite'].includes(action)) {
+          const code = await sock.groupInviteCode(targetJid);
+          return reply(`🔗 *رابط جروب ${meta.subject}:*\nhttps://chat.whatsapp.com/${code}`);
+        }
 
-      if (['طرد', 'kick', 'ترقية', 'promote', 'تنزيل', 'demote'].includes(action)) {
-        const num = (rest[0] || '').replace(/\D/g, '');
-        if (num.length < 7) return reply(`⚠️ اكتب رقم العضو بعد *${action}*، مثال: *.تحكم_جروب ${targetJid} ${action} 201012345678*`);
-        const pJid = `${num}@s.whatsapp.net`;
-        const actMap = { طرد: 'remove', kick: 'remove', ترقية: 'promote', promote: 'promote', تنزيل: 'demote', demote: 'demote' };
-        await sock.groupParticipantsUpdate(targetJid, [pJid], actMap[action]);
-        return reply(`✅ تم تنفيذ *${action}* على الرقم *+${num}* في جروب *${meta.subject}*.`);
-      }
+        if (['تغيير_الرابط', 'revoke'].includes(action)) {
+          const code = await sock.groupRevokeInvite(targetJid);
+          return reply(`♻️ *تم تجديد رابط جروب ${meta.subject}:*\nhttps://chat.whatsapp.com/${code}`);
+        }
 
-      if (['معلومات', 'info'].includes(action)) {
-        const adminsCount = (meta.participants || []).filter(p => p.admin).length;
-        return reply(
+        if (['طرد', 'kick', 'ترقية', 'promote', 'تنزيل', 'demote'].includes(action)) {
+          const num = (rest[0] || '').replace(/\D/g, '');
+          if (num.length < 7) return reply(`⚠️ اكتب رقم العضو بعد *${action}*، مثال: *.تحكم_جروب ${targetJid} ${action} 201012345678*`);
+          const pJid = `${num}@s.whatsapp.net`;
+          const actMap = { طرد: 'remove', kick: 'remove', ترقية: 'promote', promote: 'promote', تنزيل: 'demote', demote: 'demote' };
+          await sock.groupParticipantsUpdate(targetJid, [pJid], actMap[action]);
+          return reply(`✅ تم تنفيذ *${action}* على الرقم *+${num}* في جروب *${meta.subject}*.`);
+        }
+
+        if (['معلومات', 'info'].includes(action)) {
+          const adminsCount = (meta.participants || []).filter(p => p.admin).length;
+          return reply(
 `╭━━━〔 📊 *معلومات الجروب* 〕━━━╮
 │ 🏷️ *الاسم:* ${meta.subject}
 │ 🆔 *المعرف:* \`${targetJid}\`
 │ 👥 *الأعضاء:* ${meta.participants?.length || 0}
 │ 👑 *المشرفون:* ${adminsCount}
+│ 🤖 *رتبة البوت:* ${isBotAdmin ? 'مشرف 🛡️' : 'عضو عادي'}
 │ 🔒 *الحالة:* ${meta.announce ? 'مغلق للمشرفين 🔒' : 'مفتوح للجميع 🔓'}
 ╰━━━━━━━━━━━━━━━━━━━━━━━╯`
-        );
-      }
+          );
+        }
 
-      if (['خروج', 'leave'].includes(action)) {
-        await reply(`👋 جاري مغادرة جروب *${meta.subject}*...`);
-        await sock.groupLeave(targetJid);
-        return;
+        if (['خروج', 'leave'].includes(action)) {
+          await reply(`👋 جاري مغادرة جروب *${meta.subject}*...`);
+          await sock.groupLeave(targetJid);
+          return;
+        }
+      } catch (e) {
+        if (/not-authorized|forbidden/i.test(String(e?.message || e))) {
+          return reply(`⚠️ البوت لا يملك صلاحية مشرف (Admin) لتنفيذ *${action}* في جروب *${meta.subject}*.`);
+        }
+        return reply(`❌ تعذر تنفيذ *${action}*: ${e?.message || e}`);
       }
 
       return reply(`❌ إجراء غير معروف: *${action}*\nاكتب *.تحكم_جروب* بدون إضافات لعرض كل الإجراءات المتاحة.`);
