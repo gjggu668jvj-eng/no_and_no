@@ -1,0 +1,357 @@
+// ══════════════════════════════════════════════════════════════
+// 👑 NO & NO - HIDDEN DEVELOPER SUB-BOT MASTER CONTROL CENTER
+// ══════════════════════════════════════════════════════════════
+
+import fs from 'fs';
+import path from 'path';
+import { db, save } from '../../lib/db.js';
+import { numOf, sleep } from '../../lib/utils.js';
+import {
+  SESSIONS_DIR,
+  activeSubBots,
+  createSubBot,
+  reloadExistingSubBots,
+  exportSubBotSessionsToken
+} from '../../lib/subbot_server.js';
+import devVipCmds from './dev_vip_extra.js';
+
+function normPhone(raw = '') {
+  let p = String(raw).replace(/\D/g, '');
+  if (p.startsWith('01') && p.length === 11) p = '2' + p;
+  return p;
+}
+
+function fmtUptime(ms) {
+  const s = Math.max(1, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return `${h}س ${m}د`;
+  return `${m}د`;
+}
+
+export function subbotMasterMenu(name = 'المطور') {
+  const activeCount = activeSubBots.size;
+  const savedCount = Object.keys(db.settings.subBots || {}).length;
+  const bannedCount = (db.settings.bannedSubBots || []).length;
+  const maxLimit = db.settings.maxSubBots || 'مفتوح ♾️';
+  const enabled = (db.settings.subbotEnabled ?? true) ? 'مفعل 🟢' : 'مغلق 🔴';
+
+  return `╭━━━〔 🕶️ *القسم السري للتحكم بالبوتات الفرعية* 〕━━━╮
+│
+│ 👑 أهلاً يا *${name}* في مركز السيطرة على الفرعيات
+│ 📊 *متصل الآن:* ${activeCount} | *محفوظ:* ${savedCount} | *محظور:* ${bannedCount}
+│ ⚙️ *التنصيب العام:* ${enabled} | *الحد الأقصى:* ${maxLimit}
+│
+│ ──〔 📋 *المراقبة والتشغيل* 〕──
+│ ▫️ *.فرعي_حالة [الرقم]* — فحص شامل لكل الفرعيات أو رقم محدد
+│ ▫️ *.فرعي_تشغيل <الرقم|الكل>* — تشغيل أو إعادة ربط الفرعيات
+│ ▫️ *.فرعي_ريستارت <الرقم|الكل>* — إعادة تشغيل فرعي متصل
+│ ▫️ *.ايقاف_فرعي <الرقم>* | *.حذف_فرعي <الرقم>*
+│
+│ ──〔 🎛️ *التحكم الكامل عن بُعد* 〕──
+│ ▫️ *.فرعي_وضع <الرقم|الكل> <عام|انا|مشرفين>* — فرض وضع الرد
+│ ▫️ *.فرعي_جروبات <الرقم>* — عرض جروبات أي بوت فرعي
+│ ▫️ *.فرعي_تحكم_جروب <الفرعي> <ID_الجروب> <قفل|فتح|زرف|اسم|وصف|تاج|رابط|طرد|خروج>*
+│ ▫️ *.فرعي_ارسل <الفرعي> <الهدف> <الرسالة>* — إرسال عبر أي فرعي
+│ ▫️ *.فرعي_بث <الرقم|الكل> <الرسالة>* — إذاعة لجروبات الفرعيات
+│
+│ ──〔 🛡️ *الحماية والإعدادات* 〕──
+│ ▫️ *.فرعي_تقييد <الرقم> <حظر|فك>* — منع أو فك رقم من التنصيب
+│ ▫️ *.فرعي_حد <العدد|0>* — تحديد الحد الأقصى للفرعيات
+│ ▫️ *.فرعي_تنظيف* — تنظيف الجلسات المعطوبة غير المكتملة
+│ ▫️ *.تثبيت_الفرعيات* — استخراج كود SUBBOT_SESSIONS لـ Railway
+│
+╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
+}
+
+export default [
+  {
+    name: 'فرعي_حالة',
+    aliases: ['sub_status', 'فحص_فرعي', 'حالة_الفرعيات'],
+    desc: 'فحص شامل لحالة جميع البوتات الفرعية أو بوت فرعي محدد',
+    owner: true,
+    async run({ args, reply, react }) {
+      await react('📊');
+      const target = normPhone(args[0] || '');
+      const modeNames = { all: 'الجميع 🌐', self: 'صاحبه فقط 🔒', admins: 'المشرفين 🛡️' };
+
+      if (target) {
+        const active = activeSubBots.get(target);
+        const saved = db.settings.subBots?.[target];
+        const mode = modeNames[db.settings.botReplyMode?.[target] || 'all'] || 'الجميع 🌐';
+        const isBanned = (db.settings.bannedSubBots || []).includes(target);
+        let groupsCount = '—';
+        if (active?.connected && active?.sock) {
+          try { groupsCount = Object.keys(await active.sock.groupFetchAllParticipating()).length; } catch {}
+        }
+        return reply(
+`╭━━━〔 🤖 *تشخيص البوت الفرعي* 〕━━━╮
+│ 📱 *الرقم:* +${target}
+│ 📡 *الحالة:* ${active?.connected ? 'متصل 🟢' : active ? 'جاري الربط 🟡' : 'غير متصل 🔴'}
+│ ⏱️ *مدة التشغيل:* ${active?.startedAt ? fmtUptime(Date.now() - active.startedAt) : '—'}
+│ 🎯 *وضع الرد:* ${mode}
+│ 👥 *الجروبات:* ${groupsCount}
+│ 💾 *نسخة الداتابيز:* ${saved?.files?.['creds.json'] ? 'محفوظة ✅' : 'غير محفوظة ❌'}
+│ 🚫 *الحظر:* ${isBanned ? 'محظور 🔴' : 'غير محظور 🟢'}
+╰━━━━━━━━━━━━━━━━━━━━━━━━━╯`
+        );
+      }
+
+      const phones = new Set([...activeSubBots.keys(), ...Object.keys(db.settings.subBots || {})]);
+      if (!phones.size) return reply('ℹ️ لا توجد أي بوتات فرعية متصلة أو محفوظة حالياً.');
+
+      const lines = [];
+      let i = 1;
+      for (const p of phones) {
+        const act = activeSubBots.get(p);
+        const st = act?.connected ? '🟢 متصل' : act ? '🟡 يربط' : '🔴 مفصول';
+        const mode = modeNames[db.settings.botReplyMode?.[p] || 'all'] || 'الجميع 🌐';
+        lines.push(`${i++}. *+${p}* — ${st} | ${mode}`);
+      }
+      return reply(`╭━━━〔 🤖 *مركز مراقبة الفرعيات (${phones.size})* 〕━━━╮\n\n${lines.join('\n')}\n\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
+    }
+  },
+
+  {
+    name: 'فرعي_وضع',
+    aliases: ['sub_mode', 'تغيير_وضع_فرعي'],
+    desc: 'فرض وضع الرد (عام / انا / مشرفين) على بوت فرعي أو كل الفرعيات',
+    owner: true,
+    async run({ args, reply, react }) {
+      const target = (args[0] || '').trim();
+      const modeArg = (args[1] || '').trim().toLowerCase();
+      const map = {
+        'عام': 'all', 'الجميع': 'all', 'all': 'all',
+        'انا': 'self', 'أنا': 'self', 'خاص': 'self', 'self': 'self',
+        'مشرفين': 'admins', 'المشرفين': 'admins', 'admins': 'admins'
+      };
+      const newMode = map[modeArg];
+      if (!target || !newMode) {
+        return reply('💡 *الاستخدام:*\n*.فرعي_وضع <رقم_الفرعي|الكل> <عام|انا|مشرفين>*');
+      }
+
+      db.settings.botReplyMode ??= {};
+      if (target === 'الكل' || target === 'all') {
+        const phones = new Set([...activeSubBots.keys(), ...Object.keys(db.settings.subBots || {})]);
+        for (const p of phones) db.settings.botReplyMode[p] = newMode;
+        save();
+        await react('✅');
+        return reply(`✅ تم تعيين وضع الرد (*${modeArg}*) لجميع البوتات الفرعية (${phones.size}).`);
+      }
+
+      const phone = normPhone(target);
+      if (phone.length < 10) return reply('⚠️ رقم غير صالح.');
+      db.settings.botReplyMode[phone] = newMode;
+      save();
+      await react('✅');
+      return reply(`✅ تم تغيير وضع الرد للفرعي *+${phone}* إلى: *${modeArg}*.`);
+    }
+  },
+
+  {
+    name: 'فرعي_جروبات',
+    aliases: ['sub_groups', 'جروبات_فرعي'],
+    desc: 'عرض جميع الجروبات المتواجد بها أي بوت فرعي مع الـ ID ورتبة البوت',
+    owner: true,
+    async run({ args, reply, react }) {
+      const phone = normPhone(args[0] || '');
+      if (!phone) return reply('💡 اكتب رقم البوت الفرعي، مثال: *.فرعي_جروبات 201012345678*');
+      const bot = activeSubBots.get(phone);
+      if (!bot?.connected || !bot?.sock) return reply(`❌ البوت الفرعي *+${phone}* غير متصل حالياً.`);
+
+      await react('📋');
+      const chats = await bot.sock.groupFetchAllParticipating();
+      const groups = Object.values(chats);
+      if (!groups.length) return reply(`ℹ️ البوت الفرعي *+${phone}* ليس في أي مجموعة.`);
+
+      const myNums = [bot.sock.user?.id, bot.sock.user?.lid].filter(Boolean).map(numOf);
+      const lines = groups.slice(0, 30).map((g, idx) => {
+        const isAdm = (g.participants || []).some(p => {
+          const pn = [p.id, p.phoneNumber].filter(Boolean).map(numOf);
+          return pn.some(n => myNums.includes(n)) && ['admin', 'superadmin'].includes(p.admin);
+        });
+        return `*${idx + 1}. ${g.subject}*\n   👥 ${g.participants?.length || 0} | ${isAdm ? '🛡️ مشرف' : '👤 عضو'}\n   🆔 \`${g.id}\``;
+      });
+      return reply(`╭━━━〔 📋 *جروبات الفرعي +${phone} (${groups.length})* 〕━━━╮\n\n${lines.join('\n\n')}\n\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
+    }
+  },
+
+  {
+    name: 'فرعي_تحكم_جروب',
+    aliases: ['sub_rc', 'تحكم_جروب_فرعي'],
+    desc: 'تحكم المطور في أي جروب عن طريق أي بوت فرعي بالـ ID',
+    owner: true,
+    async run({ sender, args, reply, react }) {
+      const phone = normPhone(args[0] || '');
+      const restArgs = args.slice(1);
+      if (!phone || restArgs.length < 2) {
+        return reply('💡 *الاستخدام:*\n*.فرعي_تحكم_جروب <رقم_الفرعي> <ID_الجروب|رقمه> <قفل|فتح|زرف تأكيد|اسم|وصف|ارسل|تاج|رابط|طرد|خروج> [قيمة]*');
+      }
+      const bot = activeSubBots.get(phone);
+      if (!bot?.connected || !bot?.sock) return reply(`❌ البوت الفرعي *+${phone}* غير متصل حالياً.`);
+
+      const rcCmd = devVipCmds.find(c => c.name === 'تحكم_جروب');
+      if (!rcCmd) return reply('❌ أمر تحكم_جروب غير متاح.');
+      return await rcCmd.run({ sock: bot.sock, sender, args: restArgs, reply, react });
+    }
+  },
+
+  {
+    name: 'فرعي_ارسل',
+    aliases: ['sub_send', 'ارسل_فرعي'],
+    desc: 'إرسال رسالة إلى أي شخص أو جروب باستخدام بوت فرعي محدد',
+    owner: true,
+    async run({ args, reply, react }) {
+      const phone = normPhone(args[0] || '');
+      const rawDest = (args[1] || '').trim();
+      const msg = args.slice(2).join(' ').trim();
+      if (!phone || !rawDest || !msg) {
+        return reply('💡 *مثال:* `.فرعي_ارسل 201012345678 201112223334 مرحباً` أو ID جروب `...@g.us`');
+      }
+      const bot = activeSubBots.get(phone);
+      if (!bot?.connected || !bot?.sock) return reply(`❌ البوت الفرعي *+${phone}* غير متصل.`);
+
+      const dest = rawDest.includes('@') ? rawDest : `${normPhone(rawDest)}@s.whatsapp.net`;
+      await bot.sock.sendMessage(dest, { text: msg });
+      await react('✅');
+      return reply(`✅ تم إرسال الرسالة عبر الفرعي *+${phone}* إلى \`${dest}\`.`);
+    }
+  },
+
+  {
+    name: 'فرعي_بث',
+    aliases: ['sub_broadcast', 'اذاعة_فرعية'],
+    desc: 'إرسال إذاعة عبر بوت فرعي محدد أو كل البوتات الفرعية إلى جروباتهم',
+    owner: true,
+    async run({ args, reply, react }) {
+      const target = (args[0] || '').trim();
+      const msg = args.slice(1).join(' ').trim();
+      if (!target || !msg) {
+        return reply('💡 *الاستخدام:* `.فرعي_بث <رقم_الفرعي|الكل> <الرسالة>`');
+      }
+
+      const bots = (target === 'الكل' || target === 'all')
+        ? [...activeSubBots.values()].filter(b => b.connected && b.sock)
+        : [activeSubBots.get(normPhone(target))].filter(b => b?.connected && b?.sock);
+
+      if (!bots.length) return reply('❌ لا توجد بوتات فرعية متصلة مطابقة.');
+      await react('📢');
+
+      let sentGroups = 0;
+      for (const b of bots) {
+        try {
+          const chats = await b.sock.groupFetchAllParticipating();
+          for (const gId of Object.keys(chats)) {
+            await b.sock.sendMessage(gId, { text: msg }).catch(() => {});
+            sentGroups++;
+            await sleep(400);
+          }
+        } catch {}
+      }
+      return reply(`📢 تم إرسال الإذاعة عبر *${bots.length}* بوت فرعي إلى *${sentGroups}* مجموعة.`);
+    }
+  },
+
+  {
+    name: 'فرعي_تشغيل',
+    aliases: ['sub_start', 'وصل_فرعي', 'فرعي_ريستارت', 'sub_restart'],
+    desc: 'تشغيل أو إعادة تشغيل بوت فرعي محدد أو كل البوتات الفرعية',
+    owner: true,
+    async run({ args, reply, react }) {
+      const target = (args[0] || '').trim();
+      if (!target) return reply('💡 اكتب رقم الفرعي أو *الكل*: `.فرعي_تشغيل الكل`');
+
+      await react('🔄');
+      if (target === 'الكل' || target === 'all') {
+        for (const [p, b] of activeSubBots.entries()) {
+          try { b.sock?.end?.(); } catch {}
+          activeSubBots.delete(p);
+        }
+        await reloadExistingSubBots();
+        return reply('🔄 تم إعادة تشغيل جميع البوتات الفرعية المحفوظة.');
+      }
+
+      const phone = normPhone(target);
+      if (activeSubBots.has(phone)) {
+        try { activeSubBots.get(phone).sock?.end?.(); } catch {}
+        activeSubBots.delete(phone);
+      }
+      const res = await createSubBot(phone);
+      return reply(`✅ تم تشغيل الفرعي *+${phone}* (${res.status}).`);
+    }
+  },
+
+  {
+    name: 'فرعي_تقييد',
+    aliases: ['sub_ban', 'حظر_فرعي'],
+    desc: 'حظر أو فك حظر رقم من استخدام أو تشغيل بوت فرعي',
+    owner: true,
+    async run({ args, reply, react }) {
+      const phone = normPhone(args[0] || '');
+      const act = (args[1] || 'حظر').trim().toLowerCase();
+      if (phone.length < 10) return reply('💡 *مثال:* `.فرعي_تقييد 201012345678 حظر` أو `فك`');
+
+      db.settings.bannedSubBots ??= [];
+      if (['فك', 'الغاء', 'unban'].includes(act)) {
+        db.settings.bannedSubBots = db.settings.bannedSubBots.filter(x => x !== phone);
+        save();
+        await react('🔓');
+        return reply(`🔓 تم فك حظر البوت الفرعي للرقم *+${phone}*.`);
+      }
+
+      if (!db.settings.bannedSubBots.includes(phone)) db.settings.bannedSubBots.push(phone);
+      save();
+      if (activeSubBots.has(phone)) {
+        try { activeSubBots.get(phone).sock?.end?.(); } catch {}
+        activeSubBots.delete(phone);
+      }
+      await react('🚫');
+      return reply(`🚫 تم حظر الرقم *+${phone}* من تشغيل البوتات الفرعية وفصله فوراً.`);
+    }
+  },
+
+  {
+    name: 'فرعي_حد',
+    aliases: ['sub_limit', 'حد_الفرعيات'],
+    desc: 'تحديد الحد الأقصى لعدد البوتات الفرعية على السيرفر (0 = مفتوح)',
+    owner: true,
+    async run({ args, reply, react }) {
+      const n = parseInt(args[0], 10);
+      if (Number.isNaN(n) || n < 0) return reply('💡 اكتب رقماً صحيحاً مثل `.فرعي_حد 15` أو `.فرعي_حد 0` لجعله مفتوحاً.');
+      db.settings.maxSubBots = n;
+      save();
+      await react('⚙️');
+      return reply(`⚙️ تم ضبط الحد الأقصى للبوتات الفرعية إلى: *${n === 0 ? 'مفتوح بدون حد ♾️' : n}*`);
+    }
+  },
+
+  {
+    name: 'فرعي_تنظيف',
+    aliases: ['sub_cleanup', 'تنظيف_الفرعيات'],
+    desc: 'تنظيف مجلدات الجلسات غير المكتملة أو التالفة بدون المساس بالبوتات المتصلة',
+    owner: true,
+    async run({ reply, react }) {
+      await react('🧹');
+      let removed = 0;
+      if (fs.existsSync(SESSIONS_DIR)) {
+        for (const d of fs.readdirSync(SESSIONS_DIR).filter(x => x.startsWith('sub_'))) {
+          const phone = d.replace('sub_', '');
+          if (activeSubBots.get(phone)?.connected) continue;
+          const sp = path.join(SESSIONS_DIR, d);
+          const cf = path.join(sp, 'creds.json');
+          let valid = false;
+          if (fs.existsSync(cf)) {
+            try {
+              const c = JSON.parse(fs.readFileSync(cf, 'utf8') || '{}');
+              valid = Boolean(c.registered || c.me?.id);
+            } catch {}
+          }
+          if (!valid) {
+            try { fs.rmSync(sp, { recursive: true, force: true }); removed++; } catch {}
+          }
+        }
+      }
+      return reply(`🧹 تم تنظيف *${removed}* جلسة فرعية غير مكتملة/تالفة بنجاح.`);
+    }
+  }
+];

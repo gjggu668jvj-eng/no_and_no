@@ -598,6 +598,16 @@ export async function handle(sock, m) {
     return reply(secretText);
   }
 
+  // 🕶️ القسم السري للتحكم في البوتات الفرعية: .لوحة_الفرعيات / .تحكم_فرعي
+  if (['لوحة_الفرعيات', 'تحكم_فرعي', 'submaster', 'سري_الفرعيات'].includes(name)) {
+    if (!isOwner) {
+      return reply('❌ عذراً، هذا الأمر غير معروف أو غير متاح.');
+    }
+    await react('🕶️');
+    const { subbotMasterMenu } = await import('./commands/owner/subbot_master.js');
+    return reply(subbotMasterMenu(m.pushName || 'المطور الأساسي'));
+  }
+
   // 1. فتح القسم مباشرة برقم مثل: 4 أو .4 أو /04
   if (/^\d{1,2}$/.test(name)) {
     const num = parseInt(name);
