@@ -98,27 +98,76 @@ export async function fetchFromSoundCloudDirect(query) {
     const track = sd?.collection?.find(t => t.media?.transcodings?.length && (t.duration || 0) >= 35000) || sd?.collection?.find(t => t.media?.transcodings?.length);
     if (!track) return null;
 
-    const prog = track.media.transcodings.find(x => x.format?.protocol === 'progressive') || track.media.transcodings[0];
-    if (!prog?.url) return null;
+    const candidates = [
+      ...track.media.transcodings.filter(x => x.format?.protocol === 'progressive' && x.format?.mime_type === 'audio/mpeg'),
+      ...track.media.transcodings.filter(x => x.format?.protocol === 'progressive'),
+      ...track.media.transcodings.filter(x => x.format?.mime_type === 'audio/mpeg'),
+      ...track.media.transcodings.filter(x => (x.format?.mime_type || '').includes('audio/mp4')),
+      ...track.media.transcodings
+    ];
+    const uniqueCandidates = [...new Set(candidates)];
 
-    const tr = await fetch(`${prog.url}?client_id=${clientId}`, { signal: AbortSignal.timeout(10000) });
-    if (!tr.ok) return null;
-    const td = await tr.json();
-    if (!td?.url) return null;
+    let chosenProg = null;
+    let td = null;
+    for (const c of uniqueCandidates) {
+      if (!c?.url) continue;
+      const tr = await fetch(`${c.url}?client_id=${clientId}`, { signal: AbortSignal.timeout(10000) });
+      if (!tr.ok) continue;
+      const j = await tr.json();
+      if (j?.url) {
+        chosenProg = c;
+        td = j;
+        break;
+      }
+    }
+    if (!chosenProg || !td?.url) return null;
 
     const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const outPath = path.join(TMP, `${stamp}.mp3`);
 
-    if (prog.format?.protocol === 'progressive') {
+    if (chosenProg.format?.protocol === 'progressive') {
       const mr = await fetch(td.url, { signal: AbortSignal.timeout(60000) });
       if (!mr.ok) return null;
       fs.writeFileSync(outPath, Buffer.from(await mr.arrayBuffer()));
       return outPath;
     }
 
-    // HLS (.m3u8) -> تحويل مباشر وسريع إلى MP3 كامل عبر ffmpeg (مع بديل ffmpeg النظام)
+    // HLS (.m3u8): جلب init.mp4 (إن وجد في #EXT-X-MAP) + جميع المقاطع عبر Node.js fetch
+    const m3u8Res = await fetch(td.url, { signal: AbortSignal.timeout(15000) });
+    if (!m3u8Res.ok) return null;
+    const m3u8Text = await m3u8Res.text();
+    const mapMatch = m3u8Text.match(/#EXT-X-MAP:URI="([^"]+)"/i);
+    const segUrls = [];
+    if (mapMatch?.[1]) segUrls.push(new URL(mapMatch[1], td.url).href);
+    for (const line of m3u8Text.split(/\r?\n/)) {
+      const l = line.trim();
+      if (l && !l.startsWith('#')) segUrls.push(new URL(l, td.url).href);
+    }
+
+    if (!segUrls.length) return null;
+
+    const segBuffers = new Array(segUrls.length);
+    for (let i = 0; i < segUrls.length; i += 8) {
+      const batch = segUrls.slice(i, i + 8);
+      await Promise.all(batch.map(async (u, j) => {
+        const srSeg = await fetch(u, { signal: AbortSignal.timeout(20000) });
+        if (!srSeg.ok) throw new Error(`HLS segment ${srSeg.status}`);
+        segBuffers[i + j] = Buffer.from(await srSeg.arrayBuffer());
+      }));
+    }
+
+    const joined = Buffer.concat(segBuffers);
+    const mimeLow = (chosenProg.format?.mime_type || '').toLowerCase();
+    if (mimeLow === 'audio/mpeg') {
+      fs.writeFileSync(outPath, joined);
+      return fs.existsSync(outPath) && fs.statSync(outPath).size > 10000 ? outPath : null;
+    }
+
+    const rawExt = mimeLow.includes('mp4') ? '.m4a' : '.ts';
+    const rawTmp = path.join(TMP, `${stamp}_raw${rawExt}`);
+    fs.writeFileSync(rawTmp, joined);
     const runFfmpeg = (bin) => new Promise((resolve, reject) => {
-      execFile(bin, ['-y', '-i', td.url, '-vn', '-c:a', 'libmp3lame', '-b:a', '192k', outPath], { timeout: 90000, windowsHide: true }, (err) => {
+      execFile(bin, ['-y', '-i', rawTmp, '-vn', '-c:a', 'libmp3lame', '-b:a', '192k', outPath], { timeout: 90000, windowsHide: true }, (err) => {
         if (err) reject(err);
         else resolve();
       });
@@ -126,10 +175,17 @@ export async function fetchFromSoundCloudDirect(query) {
     try {
       await runFfmpeg(FFMPEG_BIN);
     } catch {
-      if (FFMPEG_BIN !== 'ffmpeg') await runFfmpeg('ffmpeg');
-      else throw new Error('ffmpeg failed');
+      if (FFMPEG_BIN !== 'ffmpeg') await runFfmpeg('ffmpeg').catch(() => {});
     }
-    return fs.existsSync(outPath) && fs.statSync(outPath).size > 10000 ? outPath : null;
+    if (fs.existsSync(outPath) && fs.statSync(outPath).size > 10000) {
+      try { fs.unlinkSync(rawTmp); } catch {}
+      return outPath;
+    }
+    if (rawExt === '.m4a' && fs.existsSync(rawTmp) && fs.statSync(rawTmp).size > 10000) {
+      return rawTmp;
+    }
+    try { fs.unlinkSync(rawTmp); } catch {}
+    return null;
   } catch (e) {
     console.log('SoundCloud Direct error:', e?.message || e);
     return null;
