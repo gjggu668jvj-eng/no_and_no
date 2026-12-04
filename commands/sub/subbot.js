@@ -209,4 +209,100 @@ export default [
       return reply(`🔄 تم فحص وإعادة تشغيل البوتات الفرعية المحفوظة! اكتب *.البوتات_الفرعية* لمتابعة الحالة.`);
     },
   },
+
+  // 7. قصر رد البوت (أو البوت الفرعي) على الرقم المنصَّب فقط
+  {
+    name: 'انا_بس',
+    aliases: ['رد_علي_فقط', 'خاص_بي', 'selfonly'],
+    desc: 'جعل البوت يرد على الرقم المنصَّب فقط ويتجاهل الجميع (تشغيل/ايقاف)',
+    usage: ['.انا_بس', '.انا_بس ايقاف'],
+    async run({ sock, m, sender, args, isOwner, reply, react }) {
+      const myBotNum = numOf(sock.user?.id || sock.authState?.creds?.me?.id || '');
+      const senderNum = numOf(sender);
+      const isBotSelf = Boolean(m.key.fromMe || (myBotNum && senderNum === myBotNum));
+      if (!isBotSelf && !isOwner) {
+        return reply('⛔ هذا الأمر مخصص لصاحب الرقم المنصَّب فقط.');
+      }
+
+      db.settings.botReplyMode ??= {};
+      const act = (args[0] || '').toLowerCase();
+      const cur = db.settings.botReplyMode[myBotNum] || 'all';
+      const enable = ['ايقاف', 'إيقاف', 'off', 'لا'].includes(act)
+        ? false
+        : (['تشغيل', 'on', 'تفعيل'].includes(act) ? true : cur !== 'self');
+
+      db.settings.botReplyMode[myBotNum] = enable ? 'self' : 'all';
+      save();
+      await react(enable ? '🔒' : '🌍');
+      return reply(
+        enable
+          ? `🔒 *تم تفعيل وضع (أنا فقط) للرقم +${myBotNum}!*\nلن يرد البوت الآن إلا عليك أنت فقط في الخاص والجروبات.`
+          : `🌍 *تم إيقاف وضع (أنا فقط) للرقم +${myBotNum}!*\nعاد البوت للرد على الجميع بشكل طبيعي.`
+      );
+    },
+  },
+
+  // 8. قصر رد البوت (أو البوت الفرعي) على المشرفين فقط في الجروبات
+  {
+    name: 'رد_المشرفين',
+    aliases: ['للمشرفين_فقط', 'وضع_المشرفين', 'adminonly'],
+    desc: 'جعل البوت يرد على مشرفي الجروب وصاحب الرقم فقط (تشغيل/ايقاف)',
+    usage: ['.رد_المشرفين', '.رد_المشرفين ايقاف'],
+    async run({ sock, m, sender, args, isOwner, reply, react }) {
+      const myBotNum = numOf(sock.user?.id || sock.authState?.creds?.me?.id || '');
+      const senderNum = numOf(sender);
+      const isBotSelf = Boolean(m.key.fromMe || (myBotNum && senderNum === myBotNum));
+      if (!isBotSelf && !isOwner) {
+        return reply('⛔ هذا الأمر مخصص لصاحب الرقم المنصَّب فقط.');
+      }
+
+      db.settings.botReplyMode ??= {};
+      const act = (args[0] || '').toLowerCase();
+      const cur = db.settings.botReplyMode[myBotNum] || 'all';
+      const enable = ['ايقاف', 'إيقاف', 'off', 'لا'].includes(act)
+        ? false
+        : (['تشغيل', 'on', 'تفعيل'].includes(act) ? true : cur !== 'admins');
+
+      db.settings.botReplyMode[myBotNum] = enable ? 'admins' : 'all';
+      save();
+      await react(enable ? '🛡️' : '🌍');
+      return reply(
+        enable
+          ? `🛡️ *تم تفعيل وضع (المشرفين فقط) للرقم +${myBotNum}!*\nسيرد البوت في الجروبات على المشرفين وعليك أنت فقط.`
+          : `🌍 *تم إيقاف وضع (المشرفين فقط) للرقم +${myBotNum}!*\nعاد البوت للرد على الجميع بشكل طبيعي.`
+      );
+    },
+  },
+
+  // 9. إرجاع الرد للجميع أو معرفة الوضع الحالي
+  {
+    name: 'رد_للجميع',
+    aliases: ['وضع_الرد', 'حالة_الرد', 'رد_الكل'],
+    desc: 'إرجاع البوت للرد على الجميع أو عرض وضع الرد الحالي للرقم المنصَّب',
+    usage: ['.رد_للجميع', '.وضع_الرد'],
+    async run({ sock, m, sender, cmd, args, isOwner, reply, react }) {
+      const myBotNum = numOf(sock.user?.id || sock.authState?.creds?.me?.id || '');
+      const senderNum = numOf(sender);
+      const isBotSelf = Boolean(m.key.fromMe || (myBotNum && senderNum === myBotNum));
+      if (!isBotSelf && !isOwner) {
+        return reply('⛔ هذا الأمر مخصص لصاحب الرقم المنصَّب فقط.');
+      }
+
+      db.settings.botReplyMode ??= {};
+      const usedName = m?.body?.slice(1)?.trim()?.split(/\s+/)[0] || cmd?.name || '';
+      const arg0 = (args[0] || '').toLowerCase();
+      const isStatusOnly = ['وضع_الرد', 'حالة_الرد'].includes(usedName) && !['عام', 'الجميع', 'all'].includes(arg0);
+
+      if (isStatusOnly) {
+        const mode = db.settings.botReplyMode[myBotNum] || 'all';
+        const label = mode === 'self' ? '🔒 أنا فقط' : (mode === 'admins' ? '🛡️ المشرفين فقط' : '🌍 الجميع');
+        return reply(`📡 *وضع الرد الحالي للرقم +${myBotNum}:* ${label}\n\nللتغيير:\n▫️ *.انا_بس*\n▫️ *.رد_المشرفين*\n▫️ *.رد_للجميع*`);
+      }
+
+      db.settings.botReplyMode[myBotNum] = 'all';
+      save();
+      await react('🌍');
+      return reply(`🌍 *تم تفعيل الرد للجميع للرقم +${myBotNum}!*`);
+    },
+  },
 ];

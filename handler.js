@@ -246,6 +246,15 @@ export async function handle(sock, m) {
     return;
   }
 
+  // 🎯 وضع الرد الخاص بكل رقم منصَّب (أنا فقط / المشرفين فقط / الجميع)
+  const myBotNum = numOf(sock.user?.id || sock.authState?.creds?.me?.id || '');
+  const isBotSelf = Boolean(m.key.fromMe || (myBotNum && sn.some(n => n === myBotNum || resolvePhone(n) === myBotNum)));
+  const botReplyMode = (myBotNum && db.settings?.botReplyMode?.[myBotNum]) || 'all';
+  if (!isBotSelf && !isOwner) {
+    if (botReplyMode === 'self') return;
+    if (botReplyMode === 'admins' && (!isGroup || !isAdmin)) return;
+  }
+
   const ci = getCI(m.message);
   const mentioned = (ci?.mentionedJid || []).map(canon);
   const u = user(sender);
