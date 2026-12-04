@@ -380,6 +380,13 @@ export default [
   { name: 'اغنية', aliases: ['اغنيه', 'play', 'song', 'شيلة'], desc: 'تحميل أغنية/صوت (اسم أو رابط)',
     async run(c) { await sendDownloaded(c, 'audio', c.text, 'صوتيات'); } },
 
+  { name: 'اغنية_كاملة', aliases: ['اغاني', 'موسيقى', 'mp3', 'fullsong'], desc: 'تنزيل أي أغنية كاملة بصيغة MP3 بالاسم أو الرابط (بدون قص)',
+    usage: ['.اغنية_كاملة عمرو دياب تملي معاك'],
+    async run(c) {
+      if (!c.text) return c.reply('🎵 *اكتب اسم الأغنية أو الرابط لتحميلها كاملة MP3:*\nمثال: *.اغنية_كاملة عمرو دياب تملي معاك*');
+      await sendDownloaded(c, 'audio', c.text, 'أغنية كاملة 🎵');
+    } },
+
   { name: 'فيديو', aliases: ['video'], desc: 'تحميل فيديو من أي رابط مدعوم',
     async run(c) {
       if (!isUrl(c.text)) return c.reply('اكتب رابط الفيديو المراد تحميله.');
