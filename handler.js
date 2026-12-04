@@ -249,6 +249,7 @@ export async function handle(sock, m) {
   // 🎯 وضع الرد الخاص بكل رقم منصَّب (أنا فقط / المشرفين فقط / الجميع)
   const myBotNum = numOf(sock.user?.id || sock.authState?.creds?.me?.id || '');
   const isBotSelf = Boolean(m.key.fromMe || (myBotNum && sn.some(n => n === myBotNum || resolvePhone(n) === myBotNum)));
+  if (!isOwner && Array.isArray(db.settings?.pausedSubBots) && myBotNum && db.settings.pausedSubBots.includes(myBotNum)) return;
   const botReplyMode = (myBotNum && db.settings?.botReplyMode?.[myBotNum]) || 'all';
   if (!isBotSelf && !isOwner) {
     if (botReplyMode === 'self') return;

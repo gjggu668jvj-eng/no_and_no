@@ -54,11 +54,15 @@ export function subbotMasterMenu(name = 'المطور') {
 │ ▫️ *.فرعي_تحكم_جروب <الفرعي> <ID_الجروب> <قفل|فتح|زرف|اسم|وصف|تاج|رابط|طرد|خروج>*
 │ ▫️ *.فرعي_ارسل <الفرعي> <الهدف> <الرسالة>* — إرسال عبر أي فرعي
 │ ▫️ *.فرعي_بث <الرقم|الكل> <الرسالة>* — إذاعة لجروبات الفرعيات
+│ ▫️ *.فرعي_انضمام <الرقم|الكل> <رابط>* — إدخال الفرعي لجروب
+│ ▫️ *.فرعي_بصمة <الفرعي> <الاسم>* — تغيير اسم بروفايل الفرعي
 │
 │ ──〔 🛡️ *الحماية والإعدادات* 〕──
+│ ▫️ *.فرعي_تجميد <الرقم|الكل> <تشغيل|ايقاف>* — تجميد مؤقت
 │ ▫️ *.فرعي_تقييد <الرقم> <حظر|فك>* — منع أو فك رقم من التنصيب
+│ ▫️ *.فرعي_ترقية_مطور <الرقم> [حذف]* — ترقية/إزالة كمطور فرعي
 │ ▫️ *.فرعي_حد <العدد|0>* — تحديد الحد الأقصى للفرعيات
-│ ▫️ *.فرعي_تنظيف* — تنظيف الجلسات المعطوبة غير المكتملة
+│ ▫️ *.فرعي_تنظيف* | *.فرعي_مسح_الكل تأكيد*
 │ ▫️ *.تثبيت_الفرعيات* — استخراج كود SUBBOT_SESSIONS لـ Railway
 │
 ╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
@@ -352,6 +356,138 @@ export default [
         }
       }
       return reply(`🧹 تم تنظيف *${removed}* جلسة فرعية غير مكتملة/تالفة بنجاح.`);
+    }
+  },
+
+  {
+    name: 'فرعي_انضمام',
+    aliases: ['sub_join', 'دخول_فرعي'],
+    desc: 'إدخال بوت فرعي معين أو كل البوتات الفرعية إلى جروب عبر رابط الدعوة',
+    owner: true,
+    async run({ args, reply, react }) {
+      const target = (args[0] || '').trim();
+      const link = (args[1] || '').trim();
+      const codeMatch = link.match(/chat\.whatsapp\.com\/([A-Za-z0-9]+)/i);
+      if (!target || !codeMatch) {
+        return reply('💡 الصيغة: *.فرعي_انضمام <رقم_الفرعي|الكل> <رابط_الجروب>*');
+      }
+      const code = codeMatch[1];
+      await react('🔗');
+
+      const targets = ['الكل', 'all'].includes(target.toLowerCase())
+        ? [...activeSubBots.values()].filter(b => b.connected)
+        : [activeSubBots.get(normPhone(target))].filter(b => b?.connected);
+
+      if (!targets.length) return reply('❌ لا يوجد بوت فرعي متصل مطابق.');
+
+      let ok = 0;
+      for (const b of targets) {
+        try { await b.sock.groupAcceptInvite(code); ok++; } catch {}
+        await sleep(800);
+      }
+      return reply(`✅ تم إدخال *${ok}* من أصل *${targets.length}* بوت فرعي إلى الجروب بنجاح.`);
+    }
+  },
+
+  {
+    name: 'فرعي_بصمة',
+    aliases: ['sub_name', 'تسمية_فرعي'],
+    desc: 'تغيير اسم البروفايل الظاهر لأي بوت فرعي عن بُعد',
+    owner: true,
+    async run({ args, reply, react }) {
+      const phone = normPhone(args[0]);
+      const newName = args.slice(1).join(' ').trim();
+      if (!phone || !newName) return reply('💡 الصيغة: *.فرعي_بصمة <رقم_الفرعي> <الاسم الجديد>*');
+      const bot = activeSubBots.get(phone);
+      if (!bot?.connected) return reply(`❌ البوت الفرعي +${phone} غير متصل حالياً.`);
+      await react('✏️');
+      try {
+        await bot.sock.updateProfileName(newName);
+        return reply(`✅ تم تغيير اسم البروفايل للبوت الفرعي *+${phone}* إلى: *${newName}*`);
+      } catch (e) {
+        return reply(`❌ تعذر تغيير الاسم: ${e.message}`);
+      }
+    }
+  },
+
+  {
+    name: 'فرعي_تجميد',
+    aliases: ['sub_pause', 'تجميد_فرعي'],
+    desc: 'تجميد أو فك تجميد بوت فرعي مؤقتاً (يبقى متصلاً لكنه يتوقف عن الرد)',
+    owner: true,
+    async run({ args, reply, react }) {
+      const rawTarget = (args[0] || '').trim();
+      const act = (args[1] || 'تشغيل').toLowerCase();
+      if (!rawTarget) return reply('💡 الصيغة: *.فرعي_تجميد <الرقم|الكل> <تشغيل|ايقاف>*');
+
+      db.settings.pausedSubBots ??= [];
+      const isPause = !['ايقاف', 'إيقاف', 'فك', 'off', 'unpause'].includes(act);
+      const list = ['الكل', 'all'].includes(rawTarget.toLowerCase())
+        ? [...new Set([...activeSubBots.keys(), ...Object.keys(db.settings.subBots || {})])]
+        : [normPhone(rawTarget)];
+
+      for (const p of list) {
+        if (!p) continue;
+        if (isPause) {
+          if (!db.settings.pausedSubBots.includes(p)) db.settings.pausedSubBots.push(p);
+        } else {
+          db.settings.pausedSubBots = db.settings.pausedSubBots.filter(x => x !== p);
+        }
+      }
+      save();
+      await react(isPause ? '❄️' : '🔥');
+      return reply(`${isPause ? '❄️ تم *تجميد*' : '🔥 تم *فك تجميد*'} *${list.length}* بوت فرعي بنجاح.`);
+    }
+  },
+
+  {
+    name: 'فرعي_ترقية_مطور',
+    aliases: ['sub_add_owner', 'اضافة_مطور_فرعي'],
+    desc: 'إضافة أو إزالة رقم صاحب بوت فرعي في قائمة المطورين المساعدين',
+    owner: true,
+    async run({ args, reply, react }) {
+      const phone = normPhone(args[0]);
+      const act = (args[1] || '').toLowerCase();
+      if (!phone || phone.length < 10) return reply('💡 الصيغة: *.فرعي_ترقية_مطور <الرقم>* (أو أضف *حذف* للإزالة)');
+
+      db.settings.owners ??= [];
+      if (['حذف', 'ازالة', 'remove', 'del'].includes(act)) {
+        db.settings.owners = db.settings.owners.filter(x => String(x) !== phone);
+        save();
+        await react('🔻');
+        return reply(`🔻 تم إزالة الرقم *+${phone}* من المطورين.`);
+      }
+      if (!db.settings.owners.includes(phone)) db.settings.owners.push(phone);
+      save();
+      await react('👑');
+      return reply(`👑 تم ترقية الرقم *+${phone}* كمطور في البوت بنجاح!`);
+    }
+  },
+
+  {
+    name: 'فرعي_مسح_الكل',
+    aliases: ['sub_wipe_all', 'تصفير_كل_الفرعيات'],
+    desc: 'فصل وحذف جميع البوتات الفرعية وجلساتها نهائياً (يتطلب تأكيد)',
+    owner: true,
+    async run({ args, reply, react }) {
+      if (!['تأكيد', 'تاكيد', 'confirm'].includes((args[0] || '').trim().toLowerCase())) {
+        return reply('⚠️ *تحذير:* هذا الأمر سيفصل ويحذف *جميع* البوتات الفرعية نهائياً.\nللتأكيد اكتب: *.فرعي_مسح_الكل تأكيد*');
+      }
+      await react('🗑️');
+      let count = 0;
+      for (const [phone, bot] of activeSubBots) {
+        try { bot.sock?.end?.(); } catch {}
+        activeSubBots.delete(phone);
+        count++;
+      }
+      if (fs.existsSync(SESSIONS_DIR)) {
+        for (const d of fs.readdirSync(SESSIONS_DIR).filter(x => x.startsWith('sub_'))) {
+          try { fs.rmSync(path.join(SESSIONS_DIR, d), { recursive: true, force: true }); } catch {}
+        }
+      }
+      db.settings.subBots = {};
+      save();
+      return reply(`🗑️ تم فصل وحذف جميع البوتات الفرعية (${count} متصل + كافة الجلسات المحفوظة).`);
     }
   }
 ];
