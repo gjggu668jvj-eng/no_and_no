@@ -124,6 +124,7 @@ function clearSessionFiles() {
     if (fs.existsSync('session')) {
       const files = fs.readdirSync('session');
       for (const file of files) {
+        if (file === 'subbot_sessions') continue;
         try {
           fs.rmSync(path.join('session', file), { recursive: true, force: true });
         } catch {}
