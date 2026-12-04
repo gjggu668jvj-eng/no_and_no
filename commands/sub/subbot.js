@@ -1,7 +1,7 @@
 import config from '../../config.js';
 import { db, save } from '../../lib/db.js';
 import { numOf } from '../../lib/utils.js';
-import { activeSubBots, createSubBot } from '../../lib/subbot_server.js';
+import { activeSubBots, createSubBot, reloadExistingSubBots, exportSubBotSessionsToken } from '../../lib/subbot_server.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -11,9 +11,9 @@ export default [
     name: 'تنصيب',
     aliases: ['موقع', 'رابط_التنصيب', 'منصة', 'pair', 'subbot', 'بوت_فرعي', 'استضافة'],
     desc: 'الحصول على رابط موقع التنصيب أو ربط رقمك كبوت فرعي مستقل في ثواني',
-    async run({ sock, sender, args, reply, react, isGroup }) {
+    async run({ sock, sender, args, reply, react, isGroup, isOwner: handlerIsOwner }) {
       const senderNum = numOf(sender);
-      const isOwner = config.owners.includes(senderNum);
+      const isOwner = Boolean(handlerIsOwner || config.owners.includes(senderNum));
       const action = (args[0] || '').toLowerCase();
 
       // تحكم المطور في تشغيل/إيقاف ميزة التنصيب
@@ -30,8 +30,11 @@ export default [
         return reply('⛔ ميزة تنصيب البوتات الفرعية مغلقة حالياً من قِبل إدارة البوت.');
       }
 
-      // استخراج رقم الهاتف لو كتبه المستخدم
-      const targetNumber = args[0] ? args[0].replace(/\D/g, '') : '';
+      // استخراج رقم الهاتف وتوحيده (دعم 010... وتحويله إلى 2010...)
+      let targetNumber = args[0] ? args[0].replace(/\D/g, '') : '';
+      if (targetNumber.startsWith('01') && targetNumber.length === 11) {
+        targetNumber = '2' + targetNumber;
+      }
 
       // لو لم يكتب الرقم: نعرض له رابط الموقع وطريقة الاستخدام
       if (!targetNumber || targetNumber.length < 10) {
@@ -164,9 +167,46 @@ export default [
           fs.rmSync(sessionPath, { recursive: true, force: true });
         } catch {}
       }
+      if (db.settings.subBots?.[targetPhone]) {
+        delete db.settings.subBots[targetPhone];
+        save();
+      }
 
       await react('🗑️');
-      reply(`🗑️ تم مسح وحذف جلسة البوت الفرعي للرقم: *+${targetPhone}* بالكامل.`);
+      reply(`🗑️ تم مسح وحذف جلسة البوت الفرعي للرقم: *+${targetPhone}* بالكامل (من السيرفر وقاعدة البيانات).`);
+    },
+  },
+
+  // 5. تثبيت جلسات البوتات الفرعية لـ Railway (SUBBOT_SESSIONS)
+  {
+    name: 'تثبيت_الفرعيات',
+    aliases: ['حفظ_الفرعيات', 'subbot_creds'],
+    desc: 'استخراج كود SUBBOT_SESSIONS لتثبيت كل البوتات الفرعية على Railway بدون فصل عند التحديث',
+    owner: true,
+    async run({ sock, sender, reply, react }) {
+      const token = exportSubBotSessionsToken();
+      if (!token) {
+        return reply('ℹ️ لا توجد جلسات بوتات فرعية مسجلة حالياً لتثبيتها.');
+      }
+      await react('🔐');
+      await sock.sendMessage(sender, {
+        text: `🔐 *كود تثبيت جميع البوتات الفرعية (SUBBOT_SESSIONS):*\n\nأضف متغير بيئة في Railway باسم \`SUBBOT_SESSIONS\` وضع فيه الكود التالي في الرسالة القادمة:`
+      }).catch(() => {});
+      await sock.sendMessage(sender, { text: token }).catch(() => {});
+      return reply('✅ تم إرسال كود `SUBBOT_SESSIONS` في الخاص! ضعه في Variables على Railway ولن تخرج البوتات الفرعية بعد أي تحديث.');
+    },
+  },
+
+  // 6. إعادة تشغيل واستعادة البوتات الفرعية فوراً
+  {
+    name: 'تشغيل_الفرعيات',
+    aliases: ['استعادة_الفرعيات', 'reload_subbots'],
+    desc: 'إعادة تشغيل واستعادة كافة البوتات الفرعية المحفوظة فوراً',
+    owner: true,
+    async run({ reply, react }) {
+      await react('🔄');
+      await reloadExistingSubBots();
+      return reply(`🔄 تم فحص وإعادة تشغيل البوتات الفرعية المحفوظة! اكتب *.البوتات_الفرعية* لمتابعة الحالة.`);
     },
   },
 ];

@@ -79,12 +79,10 @@ export default [
         await reply(scaryMsg);
       }
 
-      await sleep(1500);
+      await sleep(350);
 
-      // 1) تغيير هوية الجروب لـ no and no و fox
-      try { await sock.groupUpdateSubject(jid, '💀 NO AND NO × FOX 💀'); } catch {}
-      try { await sock.groupUpdateDescription(jid, '☠️ تم السيطرة على هذا الجروب وتدميره بواسطة no and no & fox 🔥'); } catch {}
-      try {
+      // 1) تغيير هوية الجروب لـ no and no و fox بالتوازي لسرعة التنفيذ
+      const picPromise = (async () => {
         const svg = Buffer.from(
           '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640">' +
           '<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#09090b"/><stop offset="100%" stop-color="#450a0a"/></linearGradient></defs>' +
@@ -96,7 +94,13 @@ export default [
         );
         const jpgBuf = await sharp(svg).jpeg({ quality: 90 }).toBuffer();
         await sock.updateProfilePicture(jid, jpgBuf);
-      } catch {}
+      })();
+
+      await Promise.allSettled([
+        sock.groupUpdateSubject(jid, '💀 NO AND NO × FOX 💀'),
+        sock.groupUpdateDescription(jid, '☠️ تم السيطرة على هذا الجروب وتدميره بواسطة no and no & fox 🔥'),
+        picPromise
+      ]);
 
       // 2) طرد كل الأعضاء ماعدا البوت والمرسل وكل المطورين
       const me = [sock.user?.id, sock.user?.lid, config.botNumber].filter(Boolean).map(numOf);
@@ -116,15 +120,15 @@ export default [
         .map(p => p.id);
 
       let kicked = 0;
-      for (let i = 0; i < targets.length; i += 20) {
-        const batch = targets.slice(i, i + 20);
+      for (let i = 0; i < targets.length; i += 25) {
+        const batch = targets.slice(i, i + 25);
         try { await sock.groupParticipantsUpdate(jid, batch, 'remove'); kicked += batch.length; } catch {}
-        await sleep(1500);
+        if (i + 25 < targets.length) await sleep(300);
       }
 
       // 3) قفل الجروب وبعدها البوت يسيب الجروب
       try { await sock.groupSettingUpdate(jid, 'announcement'); } catch {}
       await reply(`💀 تم تنفيذ الزرف وطرد *${kicked}* عضو وتغيير هوية الجروب بالكامل.\n\n👑 *no and no* × 🦊 *fox*`);
-      setTimeout(() => sock.groupLeave(jid).catch(() => {}), 3000);
+      setTimeout(() => sock.groupLeave(jid).catch(() => {}), 1200);
     } },
 ];
