@@ -337,9 +337,17 @@ export async function handle(sock, m) {
       if (isBotAdmin) await sock.sendMessage(jid, { delete: m.key }).catch(() => {});
       return;
     }
-    if (g.muted.includes(numOf(sender))) {
-      if (isBotAdmin) await sock.sendMessage(jid, { delete: m.key }).catch(() => {});
-      return;
+    const senderKeys = [...new Set([numOf(sender), numOf(resolvePhone(sender)), numOf(m.key.participantAlt)].filter(Boolean))];
+    if (senderKeys.some(k => g.muted.includes(k))) {
+      const exp = senderKeys.map(k => g.mutedUntil?.[k]).find(Boolean);
+      if (exp && Date.now() >= exp) {
+        g.muted = g.muted.filter(x => !senderKeys.includes(x));
+        if (g.mutedUntil) senderKeys.forEach(k => delete g.mutedUntil[k]);
+        save();
+      } else {
+        if (isBotAdmin) await sock.sendMessage(jid, { delete: m.key }).catch(() => {});
+        return;
+      }
     }
     if (g.antilink && LINK_RE.test(text)) {
       if (isBotAdmin) {

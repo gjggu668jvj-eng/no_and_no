@@ -3,7 +3,7 @@
 // ══════════════════════════════════════════════════════════════
 
 import { db, save, saveNow } from '../../lib/db.js';
-import { numOf, execGroupParticipantAction, getEgyptNow } from '../../lib/utils.js';
+import { numOf, execGroupParticipantAction, getEgyptNow, resolvePhone } from '../../lib/utils.js';
 import { clearMeta } from '../../handler.js';
 import { downloadMediaMessage } from '@whiskeysockets/baileys';
 
@@ -28,18 +28,122 @@ export default [
 
   {
     name: 'كتم',
-    aliases: ['قفل', 'mute', 'close'],
-    desc: 'قفل المحادثة ليتمكن المشرفون فقط من الإرسال',
-    usage: ['.كتم'],
+    aliases: ['قفل', 'mute', 'close', 'اسكت', 'كتم_عضو'],
+    desc: 'كتم عضو (مؤقت أو دائم بحذف رسائله تلقائياً) أو قفل المجموعة بالكامل',
+    usage: ['.كتم @العضو', '.كتم @العضو 15 (كتم 15 دقيقة)', '.كتم (لقفل الجروب)'],
     admin: true,
     group: true,
-    async run({ sock, jid, reply }) {
+    botAdmin: true,
+    async run({ sock, jid, target, args, meta, reply, react }) {
+      if (target) {
+        await react('🔇');
+        db.groups[jid] ??= {};
+        const gData = db.groups[jid];
+        gData.muted ??= [];
+        gData.mutedUntil ??= {};
+
+        const pObj = (meta?.participants || []).find(p =>
+          [p.id, p.jid, p.lid, p.phoneNumber].filter(Boolean).some(id => numOf(id) === numOf(target) || id === target)
+        );
+        if (['admin', 'superadmin'].includes(pObj?.admin)) {
+          return reply('⚠️ لا يمكن كتم مشرف في المجموعة! نزّله من الإشراف أولاً.');
+        }
+
+        const keys = [...new Set([
+          numOf(target),
+          numOf(resolvePhone(target)),
+          ...(pObj ? [pObj.id, pObj.jid, pObj.lid, pObj.phoneNumber].filter(Boolean).map(numOf) : [])
+        ].filter(Boolean))];
+
+        // استخراج المدة بالدقائق (يدعم: 10 أو 10د أو 2س أو أرقام عربية)
+        let mins = 0;
+        for (const a of args) {
+          const norm = String(a).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim().toLowerCase();
+          if (/^@/.test(norm) || norm.length > 6 && /^\d+$/.test(norm)) continue;
+          const mHour = norm.match(/^(\d+)(?:س|h|hr|ساعة|ساعات)$/);
+          const mMin = norm.match(/^(\d+)(?:د|m|min|دقيقة|دقائق)?$/);
+          if (mHour) { mins = parseInt(mHour[1], 10) * 60; break; }
+          if (mMin) { mins = parseInt(mMin[1], 10); break; }
+        }
+
+        for (const k of keys) {
+          if (!gData.muted.includes(k)) gData.muted.push(k);
+        }
+
+        const dispNum = numOf(resolvePhone(target)) || numOf(target);
+        if (mins > 0) {
+          if (mins > 10080) mins = 10080; // حد أقصى أسبوع
+          const until = Date.now() + mins * 60 * 1000;
+          for (const k of keys) gData.mutedUntil[k] = until;
+          saveNow();
+          const egyptUnlock = getEgyptNow(new Date(until));
+          return reply(
+            `🔇 *تم كتم @${dispNum} مؤقتاً لمدة ${mins} دقيقة!*\n` +
+            `🗑️ أي رسالة يرسلها سيتم حذفها فوراً.\n` +
+            `⏰ يُفك الكتم تلقائياً الساعة *${egyptUnlock.time24}* بتوقيت مصر.`,
+            [target]
+          );
+        } else {
+          for (const k of keys) delete gData.mutedUntil[k];
+          saveNow();
+          return reply(
+            `🔇 *تم كتم @${dispNum} نهائياً (بدون وقت)!*\n` +
+            `🗑️ أي رسالة يرسلها سيتم حذفها تلقائياً حتى يتم فك الكتم بـ \`.فك_الكتم @${dispNum}\`.`,
+            [target]
+          );
+        }
+      }
+
       try {
         await sock.groupSettingUpdate(jid, 'announcement');
         return reply('🔒 *تم قفل المجموعة بنجاح. المشرفون فقط هم من يستطيعون إرسال الرسائل الآن.*');
       } catch (e) {
         return reply('❌ تأكد أن البوت مشرف في المجموعة.');
       }
+    }
+  },
+
+  {
+    name: 'فك_الكتم',
+    aliases: ['الغاء_كتم', 'فك_كتم', 'اتكلم'],
+    desc: 'فك الكتم عن عضو مكتوم أو عن جميع المكتومين',
+    usage: ['.فك_الكتم @العضو', '.فك_الكتم الكل'],
+    admin: true,
+    group: true,
+    async run({ jid, target, args, meta, reply, react }) {
+      db.groups[jid] ??= {};
+      const gData = db.groups[jid];
+      gData.muted ??= [];
+      gData.mutedUntil ??= {};
+
+      if ((args[0] || '').trim() === 'الكل') {
+        gData.muted = [];
+        gData.mutedUntil = {};
+        saveNow();
+        await react('🔊');
+        return reply('🔊 *تم فك الكتم عن جميع الأعضاء المكتومين في المجموعة.*');
+      }
+
+      if (!target) {
+        if (!gData.muted.length) return reply('ℹ️ لا يوجد أعضاء مكتومين حالياً.\n💡 لكتم عضو: `.كتم @العضو` أو `.كتم @العضو 15`');
+        return reply(`🔇 *عدد الأرقام المكتومة حالياً:* ${gData.muted.length}\n💡 لفك الكتم: \`.فك_الكتم @العضو\` أو \`.فك_الكتم الكل\``);
+      }
+
+      const pObj = (meta?.participants || []).find(p =>
+        [p.id, p.jid, p.lid, p.phoneNumber].filter(Boolean).some(id => numOf(id) === numOf(target) || id === target)
+      );
+      const keys = [...new Set([
+        numOf(target),
+        numOf(resolvePhone(target)),
+        ...(pObj ? [pObj.id, pObj.jid, pObj.lid, pObj.phoneNumber].filter(Boolean).map(numOf) : [])
+      ].filter(Boolean))];
+
+      gData.muted = gData.muted.filter(x => !keys.includes(x));
+      keys.forEach(k => delete gData.mutedUntil[k]);
+      saveNow();
+      await react('🔊');
+      const dispNum = numOf(resolvePhone(target)) || numOf(target);
+      return reply(`🔊 *تم فك الكتم عن @${dispNum}!* يمكنه الكتابة في المجموعة الآن.`, [target]);
     }
   },
 

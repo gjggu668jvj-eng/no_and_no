@@ -441,6 +441,21 @@ async function start() {
               for (const [gid, gData] of Object.entries(db.groups || {})) {
                 if (!gData) continue;
 
+                // 0) فك كتم الأعضاء المنتهية مدتهم تلقائياً
+                if (gData.mutedUntil && typeof gData.mutedUntil === 'object') {
+                  let mutedChanged = false;
+                  for (const [mk, until] of Object.entries(gData.mutedUntil)) {
+                    if (until && nowMs >= until) {
+                      delete gData.mutedUntil[mk];
+                      if (Array.isArray(gData.muted)) {
+                        gData.muted = gData.muted.filter(x => x !== mk);
+                      }
+                      mutedChanged = true;
+                    }
+                  }
+                  if (mutedChanged) saveNow();
+                }
+
                 // 1) فحص القفل المؤقت المحفوظ (حتى لو أُعيد تشغيل السيرفر)
                 if (gData.tempUnlockAt && nowMs >= gData.tempUnlockAt) {
                   const usedSock = await execGroupSetting(gid, 'not_announcement');
