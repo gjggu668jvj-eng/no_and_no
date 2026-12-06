@@ -80,12 +80,12 @@ console.log = function (...args) {
 // دالة لتنظيف الملفات التالفة فقط في الجلسة إن وجدت دون حذف جلسات التشفير النشطة
 function cleanStaleRatchets() {
   try {
-    if (fs.existsSync('session')) {
-      const files = fs.readdirSync('session');
+    if (fs.existsSync(MAIN_SESSION_DIR)) {
+      const files = fs.readdirSync(MAIN_SESSION_DIR);
       for (const f of files) {
         if (f.endsWith('.tmp') || f.endsWith('.corrupt')) {
           try {
-            fs.unlinkSync(path.join('session', f));
+            fs.unlinkSync(path.join(MAIN_SESSION_DIR, f));
           } catch {}
         }
       }
@@ -96,7 +96,7 @@ import { loadCommands, uniqueCommands } from './lib/loader.js';
 import { handle } from './handler.js';
 import { onParticipants } from './lib/events.js';
 import config from './config.js';
-import { db } from './lib/db.js';
+import { db, saveNow } from './lib/db.js';
 import { saveMessage, getStoredMessage } from './lib/message_store.js';
 import { rememberLid, resolvePhone, numOf } from './lib/utils.js';
 import { initAutoBackup } from './lib/backup.js';
@@ -118,15 +118,47 @@ function ensureWebServer() {
   }
 }
 
+const MAIN_SESSION_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH
+  ? (path.basename(process.env.RAILWAY_VOLUME_MOUNT_PATH) === 'session'
+      ? process.env.RAILWAY_VOLUME_MOUNT_PATH
+      : path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'session'))
+  : 'session';
+if (!fs.existsSync(MAIN_SESSION_DIR)) fs.mkdirSync(MAIN_SESSION_DIR, { recursive: true });
+const MAIN_CREDS_BACKUP = path.join(MAIN_SESSION_DIR, '.main_creds_backup.json');
+
+function persistMainSession() {
+  try {
+    const credsPath = path.join(MAIN_SESSION_DIR, 'creds.json');
+    if (!fs.existsSync(credsPath)) return;
+    const raw = fs.readFileSync(credsPath, 'utf8');
+    const parsed = JSON.parse(raw || '{}');
+    if (!parsed?.registered && !parsed?.me?.id) return;
+    const phone = parsed?.me?.id ? parsed.me.id.split(':')[0].split('@')[0].replace(/\D/g, '') : '';
+    db.settings.mainSession = { creds: raw, phone, updatedAt: Date.now() };
+    saveNow();
+    try { fs.writeFileSync(MAIN_CREDS_BACKUP, raw, 'utf8'); } catch {}
+  } catch {}
+}
+
+function clearPersistedMainSession() {
+  try {
+    if (db.settings?.mainSession) {
+      delete db.settings.mainSession;
+      saveNow();
+    }
+    if (fs.existsSync(MAIN_CREDS_BACKUP)) fs.unlinkSync(MAIN_CREDS_BACKUP);
+  } catch {}
+}
+
 // دالة آمنة لمسح محتويات الجلسة دون حذف مجلد الـ Volume لتجنب خطأ EBUSY
 function clearSessionFiles() {
   try {
-    if (fs.existsSync('session')) {
-      const files = fs.readdirSync('session');
+    if (fs.existsSync(MAIN_SESSION_DIR)) {
+      const files = fs.readdirSync(MAIN_SESSION_DIR);
       for (const file of files) {
-        if (file === 'subbot_sessions') continue;
+        if (file === 'subbot_sessions' || file === '.main_creds_backup.json') continue;
         try {
-          fs.rmSync(path.join('session', file), { recursive: true, force: true });
+          fs.rmSync(path.join(MAIN_SESSION_DIR, file), { recursive: true, force: true });
         } catch {}
       }
       console.log('🧹 تم مسح ملفات الجلسة القديمة بنجاح');
@@ -136,34 +168,69 @@ function clearSessionFiles() {
   }
 }
 
-// ✅ استعادة الجلسة من متغير البيئة (للنشر على Railway/Heroku)
+// ✅ استعادة الجلسة تلقائياً (من SESSION_CREDS أو النسخة الاحتياطية على القرص الدائم أو الداتابيز)
 let sessionRestoredFromEnv = false;
 let wasEverConnected = false;
-if (process.env.SESSION_CREDS) {
-  let shouldRestore = !fs.existsSync(path.join('session', 'creds.json'));
+function restoreMainSessionIfNeeded() {
+  const credsPath = path.join(MAIN_SESSION_DIR, 'creds.json');
+  let shouldRestore = !fs.existsSync(credsPath);
   if (!shouldRestore) {
     try {
-      const cur = JSON.parse(fs.readFileSync(path.join('session', 'creds.json'), 'utf8') || '{}');
+      const cur = JSON.parse(fs.readFileSync(credsPath, 'utf8') || '{}');
       if (!cur.registered && !cur.me?.id) shouldRestore = true;
     } catch {
       shouldRestore = true;
     }
   }
-  if (shouldRestore) {
+  if (!shouldRestore) return;
+
+  // 1. من متغير البيئة SESSION_CREDS
+  if (process.env.SESSION_CREDS) {
     try {
-      fs.mkdirSync('session', { recursive: true });
+      fs.mkdirSync(MAIN_SESSION_DIR, { recursive: true });
       const rawEnv = process.env.SESSION_CREDS.trim();
       const creds = rawEnv.startsWith('{') ? rawEnv : Buffer.from(rawEnv, 'base64').toString('utf8');
-      const parsedCreds = JSON.parse(creds); // التأكد أن البيانات صالحة
-      fs.writeFileSync(path.join('session', 'creds.json'), creds);
+      const parsedCreds = JSON.parse(creds);
+      fs.writeFileSync(credsPath, creds, 'utf8');
       sessionRestoredFromEnv = true;
       const restoredNum = parsedCreds?.me?.id ? parsedCreds.me.id.split(':')[0].split('@')[0] : 'غير معروف';
-      console.log(`✅ تم استعادة الجلسة الثابتة من متغير البيئة للرقم: +${restoredNum} (registered: ${Boolean(parsedCreds?.registered)})`);
+      console.log(`✅ تم استعادة الجلسة الثابتة من SESSION_CREDS للرقم: +${restoredNum}`);
+      return;
     } catch (e) {
       console.error('❌ فشل استعادة الجلسة من SESSION_CREDS:', e.message);
     }
   }
+
+  // 2. من النسخة الاحتياطية التلقائية على القرص الدائم
+  if (fs.existsSync(MAIN_CREDS_BACKUP)) {
+    try {
+      const rawBak = fs.readFileSync(MAIN_CREDS_BACKUP, 'utf8');
+      const parsedBak = JSON.parse(rawBak || '{}');
+      if (parsedBak?.registered || parsedBak?.me?.id) {
+        fs.mkdirSync(MAIN_SESSION_DIR, { recursive: true });
+        fs.writeFileSync(credsPath, rawBak, 'utf8');
+        const restoredNum = parsedBak?.me?.id ? parsedBak.me.id.split(':')[0].split('@')[0] : 'غير معروف';
+        console.log(`🔒 تم استعادة جلسة البوت الأساسي تلقائياً من النسخة المحفوظة للرقم: +${restoredNum}`);
+        return;
+      }
+    } catch {}
+  }
+
+  // 3. من قاعدة البيانات (db.settings.mainSession)
+  if (db.settings?.mainSession?.creds) {
+    try {
+      const rawDb = db.settings.mainSession.creds;
+      const parsedDb = JSON.parse(rawDb || '{}');
+      if (parsedDb?.registered || parsedDb?.me?.id) {
+        fs.mkdirSync(MAIN_SESSION_DIR, { recursive: true });
+        fs.writeFileSync(credsPath, rawDb, 'utf8');
+        const restoredNum = parsedDb?.me?.id ? parsedDb.me.id.split(':')[0].split('@')[0] : 'غير معروف';
+        console.log(`💾 تم استعادة جلسة البوت الأساسي تلقائياً من الداتابيز للرقم: +${restoredNum}`);
+      }
+    } catch {}
+  }
 }
+restoreMainSessionIfNeeded();
 
 // ✅ تفعيل كوكيز يوتيوب من متغير البيئة
 if (process.env.YOUTUBE_COOKIES && !fs.existsSync('cookies.txt')) {
@@ -201,14 +268,18 @@ async function start() {
 
     // مسح الجلسة إجبارياً إذا تم طلب ذلك عبر متغير البيئة
     if (process.env.CLEAR_SESSION === 'true') {
+      clearPersistedMainSession();
       clearSessionFiles();
+    } else {
+      restoreMainSessionIfNeeded();
     }
 
+    const mainCredsPath = path.join(MAIN_SESSION_DIR, 'creds.json');
     // فحص ما إذا كانت الجلسة مسجلة أو في مرحلة إتمام الربط لنفس الرقم
     let hasRegisteredSession = false;
-    if (fs.existsSync('session/creds.json')) {
+    if (fs.existsSync(mainCredsPath)) {
       try {
-        const raw = JSON.parse(fs.readFileSync('session/creds.json', 'utf8') || '{}');
+        const raw = JSON.parse(fs.readFileSync(mainCredsPath, 'utf8') || '{}');
         if (raw.me?.id || raw.registered) {
           const credPhone = raw.me?.id ? raw.me.id.split(':')[0].split('@')[0].replace(/\D/g, '') : '';
           const targetPhone = config.botNumber ? config.botNumber.replace(/\D/g, '') : '';
@@ -220,9 +291,9 @@ async function start() {
     }
 
     // لا نمسح الجلسة إلا إذا تغير الرقم المستهدف ولم يكن هناك SESSION_CREDS صريح
-    if (fs.existsSync('session/creds.json')) {
+    if (fs.existsSync(mainCredsPath)) {
       try {
-        const raw = JSON.parse(fs.readFileSync('session/creds.json', 'utf8') || '{}');
+        const raw = JSON.parse(fs.readFileSync(mainCredsPath, 'utf8') || '{}');
         const credPhone = raw.me?.id ? raw.me.id.split(':')[0].split('@')[0].replace(/\D/g, '') : '';
         const targetPhone = config.botNumber ? config.botNumber.replace(/\D/g, '') : '';
         if (credPhone && targetPhone && credPhone !== targetPhone) {
@@ -230,6 +301,7 @@ async function start() {
             console.log(`ℹ️ ملاحظة: رقم الجلسة (${credPhone}) يختلف عن BOT_NUMBER (${targetPhone}) — سيتم استخدام SESSION_CREDS بدون مسح الجلسة.`);
           } else {
             console.log('🔄 تغير رقم الهاتف المستهدف. جاري تنظيف الجلسة القديمة...');
+            clearPersistedMainSession();
             clearSessionFiles();
           }
         }
@@ -239,7 +311,7 @@ async function start() {
     // تنظيف مفاتيح الشاتات القديمة التي تسبب تعليق التشفير (Bad MAC / Key used already) مع الاحتفاظ بالجلسة المسجلة
     cleanStaleRatchets();
 
-    const { state, saveCreds } = await useMultiFileAuthState('session');
+    const { state, saveCreds } = await useMultiFileAuthState(MAIN_SESSION_DIR);
 
     let version = [2, 3000, 1043857760];
     try {
@@ -270,7 +342,10 @@ async function start() {
     setMainSocket(sock);
     global.__activeMainSock = sock;
 
-    sock.ev.on('creds.update', saveCreds);
+    sock.ev.on('creds.update', async () => {
+      await saveCreds();
+      persistMainSession();
+    });
 
     let lastPrintedQr = '';
 
@@ -322,11 +397,12 @@ async function start() {
         pairingRequested = false;
         wasEverConnected = true;
         setCurrentQR(null);
+        persistMainSession();
         let sessionFilesCount = 0;
-        try { sessionFilesCount = fs.readdirSync('session').length; } catch {}
+        try { sessionFilesCount = fs.readdirSync(MAIN_SESSION_DIR).length; } catch {}
         console.log(`\n========================================`);
         console.log(`🟢 [${config.botName}] متصل وشغال بنجاح الآن! (ملفات الجلسة: ${sessionFilesCount})`);
-        console.log(`💡 لتثبيت هذه الجلسة نهائياً على Railway: أرسل .تثبيت_الجلسة في واتساب وضع الكود في SESSION_CREDS`);
+        console.log(`🔒 تم تثبيت وحفظ جلسة البوت الأساسي تلقائياً في الداتابيز والقرص الدائم ✅`);
         console.log(`========================================\n`);
         initAutoBackup(sock);
 
@@ -438,6 +514,7 @@ async function start() {
             sessionRestoredFromEnv = false;
           } else if (sock.authState.creds.registered) {
             console.log('🔴 تم تسجيل الخروج من الهاتف (401). جاري مسح الجلسة القديمة...');
+            clearPersistedMainSession();
           } else {
             console.log('🔄 تنظيف مفاتيح المصافحة المؤقتة لتوليد ربط جديد ومستقر...');
           }
