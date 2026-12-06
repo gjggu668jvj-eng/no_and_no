@@ -150,11 +150,23 @@ export async function handle(sock, m) {
   // محاولة فك LID مباشرة من مخزن Baileys إذا لم يكن مسجلاً بعد (مهم جداً للبوتات الفرعية والخاص)
   if (sender && (String(sender).includes('@lid') || numOf(sender).length > 13)) {
     try {
-      const pnFromStore = await sock.signalRepository?.lidMapping?.getPNForLID?.(sender);
+      const lm = sock.signalRepository?.lidMapping;
+      let pnFromStore = await lm?.getPNForLID?.(sender);
+      if (!pnFromStore && lm?.getPNForLID) pnFromStore = await lm.getPNForLID(numOf(sender));
       if (pnFromStore) {
         rememberLid(sender, pnFromStore);
         raw.push(pnFromStore);
         sender = pnFromStore.includes('@') ? pnFromStore : `${numOf(pnFromStore)}@s.whatsapp.net`;
+      } else if (lm?.getLIDForPN) {
+        for (const ow of [...(config.owners || []), ...(config.coOwners || [])]) {
+          const owLid = await lm.getLIDForPN(numOf(ow)).catch(() => null);
+          if (owLid && numOf(owLid) === numOf(sender)) {
+            rememberLid(sender, ow);
+            raw.push(ow);
+            sender = `${numOf(ow)}@s.whatsapp.net`;
+            break;
+          }
+        }
       }
     } catch {}
   }
@@ -711,6 +723,7 @@ export async function handle(sock, m) {
         else if (assistantPerms.includes('انضمام') && ['انضمام', 'join', 'دخول', 'ادخل'].includes(cmd.name)) allowedForAssistant = true;
       }
       if (!allowedForAssistant) {
+        console.log('[OWNER-DENY]', JSON.stringify({ cmd: cmd.name, sender, sn, remoteJid: m.key.remoteJid, remoteJidAlt: m.key.remoteJidAlt, participant: m.key.participant, bot: sock.user?.id }));
         return reply(isAssistant ? '⛔ ليس لديك الصلاحية المحددة لاستخدام هذا الأمر.' : '⛔ هذا الأمر مخصص لمطور البوت فقط.');
       }
     }
