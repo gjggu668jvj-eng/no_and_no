@@ -132,7 +132,7 @@ function persistMainSession() {
     if (!fs.existsSync(credsPath)) return;
     const raw = fs.readFileSync(credsPath, 'utf8');
     const parsed = JSON.parse(raw || '{}');
-    if (!parsed?.registered && !parsed?.me?.id) return;
+    if (parsed?.registered !== true) return;
     const phone = parsed?.me?.id ? parsed.me.id.split(':')[0].split('@')[0].replace(/\D/g, '') : '';
     db.settings.mainSession = { creds: raw, phone, updatedAt: Date.now() };
     saveNow();
@@ -170,6 +170,7 @@ function clearSessionFiles() {
 
 // ✅ استعادة الجلسة تلقائياً (من SESSION_CREDS أو النسخة الاحتياطية على القرص الدائم أو الداتابيز)
 let sessionRestoredFromEnv = false;
+let skipEnvRestore = false;
 let wasEverConnected = false;
 function restoreMainSessionIfNeeded() {
   const credsPath = path.join(MAIN_SESSION_DIR, 'creds.json');
@@ -184,18 +185,20 @@ function restoreMainSessionIfNeeded() {
   }
   if (!shouldRestore) return;
 
-  // 1. من متغير البيئة SESSION_CREDS
-  if (process.env.SESSION_CREDS) {
+  // 1. من متغير البيئة SESSION_CREDS (إلا إذا ثبت أنه ملغي 401 في هذه الجلسة)
+  if (process.env.SESSION_CREDS && !skipEnvRestore) {
     try {
       fs.mkdirSync(MAIN_SESSION_DIR, { recursive: true });
       const rawEnv = process.env.SESSION_CREDS.trim();
       const creds = rawEnv.startsWith('{') ? rawEnv : Buffer.from(rawEnv, 'base64').toString('utf8');
       const parsedCreds = JSON.parse(creds);
-      fs.writeFileSync(credsPath, creds, 'utf8');
-      sessionRestoredFromEnv = true;
-      const restoredNum = parsedCreds?.me?.id ? parsedCreds.me.id.split(':')[0].split('@')[0] : 'غير معروف';
-      console.log(`✅ تم استعادة الجلسة الثابتة من SESSION_CREDS للرقم: +${restoredNum}`);
-      return;
+      if (parsedCreds?.registered === true) {
+        fs.writeFileSync(credsPath, creds, 'utf8');
+        sessionRestoredFromEnv = true;
+        const restoredNum = parsedCreds?.me?.id ? parsedCreds.me.id.split(':')[0].split('@')[0] : 'غير معروف';
+        console.log(`✅ تم استعادة الجلسة الثابتة من SESSION_CREDS للرقم: +${restoredNum}`);
+        return;
+      }
     } catch (e) {
       console.error('❌ فشل استعادة الجلسة من SESSION_CREDS:', e.message);
     }
@@ -206,7 +209,7 @@ function restoreMainSessionIfNeeded() {
     try {
       const rawBak = fs.readFileSync(MAIN_CREDS_BACKUP, 'utf8');
       const parsedBak = JSON.parse(rawBak || '{}');
-      if (parsedBak?.registered || parsedBak?.me?.id) {
+      if (parsedBak?.registered === true) {
         fs.mkdirSync(MAIN_SESSION_DIR, { recursive: true });
         fs.writeFileSync(credsPath, rawBak, 'utf8');
         const restoredNum = parsedBak?.me?.id ? parsedBak.me.id.split(':')[0].split('@')[0] : 'غير معروف';
@@ -221,7 +224,7 @@ function restoreMainSessionIfNeeded() {
     try {
       const rawDb = db.settings.mainSession.creds;
       const parsedDb = JSON.parse(rawDb || '{}');
-      if (parsedDb?.registered || parsedDb?.me?.id) {
+      if (parsedDb?.registered === true) {
         fs.mkdirSync(MAIN_SESSION_DIR, { recursive: true });
         fs.writeFileSync(credsPath, rawDb, 'utf8');
         const restoredNum = parsedDb?.me?.id ? parsedDb.me.id.split(':')[0].split('@')[0] : 'غير معروف';
@@ -252,6 +255,15 @@ const ask = q => new Promise(r => {
 
 let isConnecting = false;
 let pairingRequested = false;
+let lastPairingCodeAt = 0;
+let reconnectTimer = null;
+function scheduleReconnect(ms) {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    start();
+  }, ms);
+}
 
 async function start() {
   if (isConnecting) return;
@@ -356,12 +368,13 @@ async function start() {
 
       // إذا كان الربط بكود الهاتف مفعلاً، يتم إظهار كود رقمي واحد فقط وثابت دون تكرار أو تشويش
       if (rawPhone && !sock.authState.creds.registered) {
-        if (!pairingRequested) {
+        if (!pairingRequested && (Date.now() - lastPairingCodeAt > 90000)) {
           pairingRequested = true;
           setTimeout(async () => {
             try {
-              if (!sock.authState.creds.registered) {
+              if (!sock.authState.creds.registered && (Date.now() - lastPairingCodeAt > 90000)) {
                 const code = await sock.requestPairingCode(rawPhone);
+                lastPairingCodeAt = Date.now();
                 console.log('\n======================================================================');
                 console.log('            🚀 [NO AND NO] - كود ربط الواتساب المباشر');
                 console.log('======================================================================');
@@ -371,13 +384,14 @@ async function start() {
                 console.log('   1. افتح تطبيق واتساب في هاتفك > الإعدادات > الأجهزة المرتبطة');
                 console.log('   2. اضغط "ربط جهاز" ثم اضغط بالأسفل "الربط باستخدام رقم الهاتف بدلاً من ذلك"');
                 console.log(`   3. أدخل الكود الموضح أعلاه المكون من 8 أحرف: [ ${code} ]`);
-                console.log('⏳ الكود ثابت ومستقر الآن، ولن يتكرر أو يتغير حتى تدخله بهدوء.');
+                console.log('⏳ الكود ثابت ومستقر لمدة 90 ثانية ولن يتكرر أو يتغير حتى تدخله بهدوء.');
                 console.log('======================================================================\n');
               }
             } catch (e) {
+              pairingRequested = false;
               console.log('ملاحظة كود الربط:', e?.message || e);
             }
-          }, 2500);
+          }, 3000);
         }
       } else if (!rawPhone && qr && !sock.authState.creds.registered && qr !== lastPrintedQr) {
         // في حال عدم وجود رقم هاتف، يظهر باركود الكاميرا فقط
@@ -508,27 +522,27 @@ async function start() {
 
         if (code === DisconnectReason.loggedOut) {
           pairingRequested = false;
+          clearPersistedMainSession();
           if (sessionRestoredFromEnv && !wasEverConnected) {
-            console.log('🔴 تحذير مهم: كود SESSION_CREDS الموجود في Railway تم إلغاء ربطه من الهاتف أو انتهت صلاحيته (401 Logged Out)!');
-            console.log('💡 الحل: اربط البوت مرة واحدة بالباركود، ثم اكتب .تثبيت_الجلسة في واتساب وانسخ الكود الجديد وضعه في SESSION_CREDS على Railway.');
+            console.log('🔴 كود SESSION_CREDS الموجود في Railway تم إلغاء ربطه (401) — تم تجاهله وتنظيف الجلسة لبدء ربط جديد نظيف.');
             sessionRestoredFromEnv = false;
+            skipEnvRestore = true;
           } else if (sock.authState.creds.registered) {
             console.log('🔴 تم تسجيل الخروج من الهاتف (401). جاري مسح الجلسة القديمة...');
-            clearPersistedMainSession();
           } else {
-            console.log('🔄 تنظيف مفاتيح المصافحة المؤقتة لتوليد ربط جديد ومستقر...');
+            console.log('🔄 تنظيف مفاتيح المصافحة المؤقتة لانتظار الربط المستقر...');
           }
           clearSessionFiles();
-          setTimeout(start, 6000);
+          scheduleReconnect(12000);
         } else if (code === DisconnectReason.connectionReplaced || code === 440) {
           console.log('⚠️ تم استبدال الاتصال مؤقتاً (440 Connection Replaced) — غالباً أثناء تحديث السيرفر. انتظار 12 ثانية قبل إعادة المحاولة...');
-          setTimeout(start, 12000);
+          scheduleReconnect(12000);
         } else if (code === DisconnectReason.restartRequired || code === 515) {
           console.log('⚡ تم تأكيد الربط بنجاح! جاري تثبيت الجلسة والاتصال...');
-          setTimeout(start, 2000);
+          scheduleReconnect(2000);
         } else {
           const waitTime = sock.authState.creds.registered ? 3500 : 15000;
-          setTimeout(start, waitTime);
+          scheduleReconnect(waitTime);
         }
       }
     });
