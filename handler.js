@@ -118,7 +118,7 @@ export async function handle(sock, m) {
   if (sock.user?.lid && sock.user?.id) {
     rememberLid(sock.user.lid, sock.user.id);
   }
-  if (config.botNumber) {
+  if (config.botNumber && numOf(sock.user?.id) === numOf(config.botNumber)) {
     rememberLid(sock.user?.lid, config.botNumber);
   }
   // تسجيل أي معرف هاتف مرفق في ترويسة الرسالة (Modern WhatsApp LID resolution)
@@ -126,13 +126,16 @@ export async function handle(sock, m) {
   if (m.key.participantLid && m.key.participantPn) rememberLid(m.key.participantLid, m.key.participantPn);
   if (m.key.senderLid && m.key.senderPn) rememberLid(m.key.senderLid, m.key.senderPn);
   if (jid && m.key.remoteJidPn) rememberLid(jid, m.key.remoteJidPn);
+  if (jid && m.key.remoteJidAlt && !String(m.key.remoteJidAlt).includes('@lid')) rememberLid(jid, m.key.remoteJidAlt);
 
-  const botNumbers = [sock.user?.id, sock.user?.lid, config.botNumber].filter(Boolean).flatMap(x => [numOf(x), resolvePhone(x)]).filter(Boolean);
+  const botNumbers = [sock.user?.id, sock.user?.lid, ...(numOf(sock.user?.id) === numOf(config.botNumber) ? [config.botNumber] : [])]
+    .filter(Boolean).flatMap(x => [numOf(x), resolvePhone(x)]).filter(Boolean);
 
   const raw = [
     m.key.participantPn,
     m.key.senderPn,
     m.key.remoteJidPn,
+    !isGroup ? m.key.remoteJidAlt : null,
     isGroup ? m.key.participant : jid,
     m.key.participantAlt,
     m.key.participantLid,
@@ -142,6 +145,18 @@ export async function handle(sock, m) {
   let sender = raw.find(s => s.endsWith('@s.whatsapp.net')) || raw[0] || (isGroup ? m.key.participant : jid);
   if (m.key.fromMe) {
     sender = sock.user?.id || (jid.endsWith('@s.whatsapp.net') ? jid : (sender || ''));
+  }
+
+  // محاولة فك LID مباشرة من مخزن Baileys إذا لم يكن مسجلاً بعد (مهم جداً للبوتات الفرعية والخاص)
+  if (sender && (String(sender).includes('@lid') || numOf(sender).length > 13)) {
+    try {
+      const pnFromStore = await sock.signalRepository?.lidMapping?.getPNForLID?.(sender);
+      if (pnFromStore) {
+        rememberLid(sender, pnFromStore);
+        raw.push(pnFromStore);
+        sender = pnFromStore.includes('@') ? pnFromStore : `${numOf(pnFromStore)}@s.whatsapp.net`;
+      }
+    } catch {}
   }
 
   // إذا كان المرسل معرف LID وله رقم هاتف حقيقي مسجل

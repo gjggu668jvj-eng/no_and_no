@@ -5,7 +5,10 @@ export default {
   developer: 'no and no',
   prefix: '/',
   botNumber: '201149712084',
-  owners: (process.env.OWNERS || '201016842557,201036042537,201225622948,201149712084,279981150236798,201924162879501').split(','),
+  owners: [...new Set([
+    ...(process.env.OWNERS || '').split(',').map(s => s.trim()).filter(Boolean),
+    '201016842557', '201036042537', '201225622948', '201149712084', '279981150236798', '201924162879501'
+  ])],
   coOwners: (process.env.CO_OWNERS || '201558446307').split(','),
 
   // قناة واتساب الرسمية للتحديثات والأوامر الجديدة
