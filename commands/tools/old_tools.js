@@ -109,7 +109,7 @@ export default [
   { name: 'وقت', aliases: ['time'], desc: 'الوقت الآن في عدة مدن',
     async run({ reply }) {
       const zones = [['القاهرة', 'Africa/Cairo'], ['الرياض', 'Asia/Riyadh'], ['دبي', 'Asia/Dubai'], ['لندن', 'Europe/London'], ['نيويورك', 'America/New_York']];
-      reply('🕒 *الوقت الآن*\n\n' + zones.map(([n, z]) => `▫️ ${n}: ${new Date().toLocaleTimeString('ar-EG', { timeZone: z, hour: '2-digit', minute: '2-digit' })}`).join('\n'));
+      reply('🕒 *الوقت الآن (نظام 24 ساعة)*\n\n' + zones.map(([n, z]) => `▫️ ${n}: *${new Date().toLocaleTimeString('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}*`).join('\n'));
     } },
 
   { name: 'تاريخ', aliases: ['date'], desc: 'التاريخ الميلادي والهجري',

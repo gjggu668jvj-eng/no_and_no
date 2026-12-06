@@ -98,11 +98,12 @@ import { onParticipants } from './lib/events.js';
 import config from './config.js';
 import { db, saveNow } from './lib/db.js';
 import { saveMessage, getStoredMessage } from './lib/message_store.js';
-import { rememberLid, resolvePhone, numOf } from './lib/utils.js';
+import { rememberLid, resolvePhone, numOf, getEgyptNow, isWithinTimeWindow } from './lib/utils.js';
 import { initAutoBackup } from './lib/backup.js';
 import { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, Browsers } from './lib/baileys.js';
 import qrcode from 'qrcode-terminal';
-import { startWebServer, startPublicWebServer, reloadExistingSubBots, setMainSocket, setCurrentQR } from './lib/subbot_server.js';
+import { startWebServer, startPublicWebServer, reloadExistingSubBots, setMainSocket, setCurrentQR, activeSubBots } from './lib/subbot_server.js';
+import { ensureDailyReportScheduler } from './commands/group/group_automation.js';
 
 let webServerStarted = false;
 function ensureWebServer() {
@@ -419,29 +420,70 @@ async function start() {
         console.log(`🔒 تم تثبيت وحفظ جلسة البوت الأساسي تلقائياً في الداتابيز والقرص الدائم ✅`);
         console.log(`========================================\n`);
         initAutoBackup(sock);
+        try { ensureDailyReportScheduler(sock); } catch {}
 
-        // 🌙 جدولة القفل الليلي التلقائي للمجموعات بتوقيت مصر (كل 60 ثانية)
+        // 🌙 جدولة القفل الليلي التلقائي + فك القفل المؤقت بتوقيت مصر 24 ساعة (كل 20 ثانية)
         if (!global.__nightLockInterval) {
           global.__nightLockInterval = setInterval(async () => {
             try {
-              const egyptHour = parseInt(new Date().toLocaleString('en-US', { timeZone: 'Africa/Cairo', hour: 'numeric', hour12: false }), 10);
+              const egypt = getEgyptNow();
+              const nowMs = Date.now();
+              const candidateSocks = [
+                global.__activeMainSock,
+                ...[...activeSubBots.values()].filter(b => b?.connected && b?.sock).map(b => b.sock)
+              ].filter(Boolean);
+              if (!candidateSocks.length) return;
+
+              const execGroupSetting = async (gid, state) => {
+                for (const s of candidateSocks) {
+                  try {
+                    await s.groupSettingUpdate(gid, state);
+                    return s;
+                  } catch {}
+                }
+                return null;
+              };
+
               for (const [gid, gData] of Object.entries(db.groups || {})) {
-                if (!gData?.nightLock) continue;
-                const { closeH, openH, lastState } = gData.nightLock;
-                const shouldClose = closeH > openH
-                  ? (egyptHour >= closeH || egyptHour < openH)
-                  : (egyptHour >= closeH && egyptHour < openH);
+                if (!gData) continue;
+
+                // 1) فحص القفل المؤقت المحفوظ (حتى لو أُعيد تشغيل السيرفر)
+                if (gData.tempUnlockAt && nowMs >= gData.tempUnlockAt) {
+                  const usedSock = await execGroupSetting(gid, 'not_announcement');
+                  if (usedSock) {
+                    const mins = gData.tempUnlockMins || '';
+                    delete gData.tempUnlockAt;
+                    delete gData.tempUnlockMins;
+                    saveNow();
+                    await usedSock.sendMessage(gid, {
+                      text: `🔓 *انتهى الوقت المحدد${mins ? ` (${mins} دقيقة)` : ''}!* تم إعادة فتح المجموعة لكافة الأعضاء للكتابة. 🎉`
+                    }).catch(() => {});
+                  }
+                }
+
+                // 2) فحص القفل الليلي التلقائي بتوقيت مصر 24 ساعة
+                if (!gData.nightLock) continue;
+                const nl = gData.nightLock;
+                const closeMins = typeof nl.closeMins === 'number' ? nl.closeMins : ((nl.closeH ?? 23) * 60 + (nl.closeM || 0));
+                const openMins = typeof nl.openMins === 'number' ? nl.openMins : ((nl.openH ?? 7) * 60 + (nl.openM || 0));
+                const shouldClose = isWithinTimeWindow(egypt.totalMinutes, closeMins, openMins);
                 const targetState = shouldClose ? 'announcement' : 'not_announcement';
-                if (lastState !== targetState && global.__activeMainSock) {
-                  gData.nightLock.lastState = targetState;
-                  await global.__activeMainSock.groupSettingUpdate(gid, targetState).catch(() => {});
-                  await global.__activeMainSock.sendMessage(gid, {
-                    text: shouldClose ? '🌙 *تم تفعيل القفل الليلي التلقائي للجروب (توقيت مصر).* تصبحون على خير!' : '☀️ *تم فتح الجروب تلقائياً (توقيت مصر).* صباح الخير!'
-                  }).catch(() => {});
+
+                if (nl.lastState !== targetState) {
+                  const usedSock = await execGroupSetting(gid, targetState);
+                  if (usedSock) {
+                    nl.lastState = targetState;
+                    saveNow();
+                    await usedSock.sendMessage(gid, {
+                      text: shouldClose
+                        ? `🌙 *تم تفعيل القفل الليلي التلقائي للجروب* (🕒 ${egypt.time24} بتوقيت مصر). تصبحون على خير!`
+                        : `☀️ *تم فتح الجروب تلقائياً* (🕒 ${egypt.time24} بتوقيت مصر). صباح الخير!`
+                    }).catch(() => {});
+                  }
                 }
               }
             } catch {}
-          }, 60000);
+          }, 20000);
         }
 
         // 📢 جلب وحفظ بيانات القناة (مؤجل 4 ثوانٍ لتجنب ضغط الاتصال الأولي على واتساب)
@@ -564,7 +606,7 @@ async function start() {
                 const senderNum = (old.participant || m.key.participant || '').split('@')[0];
                 let alert = `╭━━━〔 🕵️ *كاشف الرسائل المحذوفة* 〕━━━╮\n│\n` +
                   `│ 👤 العضو: @${senderNum}\n` +
-                  `│ 🕒 الوقت: ${new Date(old.timestamp).toLocaleTimeString('ar-EG')}\n` +
+                  `│ 🕒 الوقت: ${new Date(old.timestamp).toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo', hour12: false })} (توقيت مصر)\n` +
                   `│ 🗑️ قام بحذف الرسالة التالية:\n`;
                 if (old.text) alert += `│ 💬 "${old.text}"\n`;
                 alert += `│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
@@ -674,7 +716,7 @@ async function start() {
           // إرسال إشعار فوري لرقم المطور
           const ownerJid = config.owners[0] ? `${config.owners[0].replace(/\D/g, '')}@s.whatsapp.net` : null;
           if (ownerJid) {
-            const timeStr = new Date().toLocaleTimeString('ar-EG');
+            const timeStr = `${getEgyptNow().time24} (توقيت مصر)`;
             const alert = `╭━━━〔 📞 *تنبيه مكالمة هاتفية واردة* 〕━━━╮\n│\n` +
               `│ 👤 *المتصل:* @${callerNum}\n` +
               `│ 🕒 *الوقت:* ${timeStr}\n` +

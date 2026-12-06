@@ -2,8 +2,8 @@
 // 🛡️ NO & NO - GROUP SECURITY PRO & MEMBER MODE
 // ══════════════════════════════════════════════════════════════
 
-import { db, save } from '../../lib/db.js';
-import { numOf } from '../../lib/utils.js';
+import { db, save, saveNow } from '../../lib/db.js';
+import { numOf, getEgyptNow, parseTime24, isWithinTimeWindow } from '../../lib/utils.js';
 
 export default [
   {
@@ -113,26 +113,85 @@ export default [
 
   {
     name: 'قفل_ليلي',
-    aliases: ['جدول_القفل', 'nightlock'],
-    desc: 'قفل وفتح المجموعة تلقائياً حسب الساعة بتوقيت مصر',
-    usage: ['.قفل_ليلي 23 7', '.قفل_ليلي ايقاف'],
+    aliases: ['وضع_الليل', 'الوضع_الليلي', 'قفل_الليل', 'جدول_القفل', 'nightlock'],
+    desc: 'قفل وفتح المجموعة تلقائياً بتوقيت مصر 24 ساعة (يدعم الساعة أو الساعة:الدقيقة)',
+    usage: ['.وضع_الليل 23 7', '.وضع_الليل 23:30 07:00', '.وضع_الليل حالة', '.وضع_الليل ايقاف'],
     admin: true,
     group: true,
-    async run({ g, args, reply }) {
+    botAdmin: true,
+    async run({ sock, jid, g, args, reply }) {
       const a0 = (args[0] || '').trim().toLowerCase();
-      if (a0 === 'ايقاف' || a0 === 'off') {
+      const egypt = getEgyptNow();
+
+      if (['ايقاف', 'تعطيل', 'off', 'الغاء', 'إلغاء'].includes(a0)) {
         g.nightLock = null;
-        save();
-        return reply('🔓 *تم إيقاف القفل الليلي التلقائي.*');
+        saveNow();
+        return reply('🔓 *تم إيقاف القفل الليلي التلقائي نهائياً.*');
       }
-      const closeH = parseInt(args[0], 10);
-      const openH = parseInt(args[1], 10);
-      if (isNaN(closeH) || isNaN(openH) || closeH < 0 || closeH > 23 || openH < 0 || openH > 23) {
-        return reply('💡 *الاستخدام:* `.قفل_ليلي <ساعة_القفل> <ساعة_الفتح>` (بتوقيت مصر 0-23)\nمثال: `.قفل_ليلي 23 7` (يقفل 11 مساءً ويفتح 7 صباحاً)\nأو `.قفل_ليلي ايقاف`');
+
+      if (!a0 || ['حالة', 'الحالة', 'status'].includes(a0)) {
+        if (!g.nightLock) {
+          return reply(
+            `🌙 *القفل الليلي غير مفعّل حالياً في هذا الجروب.*\n` +
+            `🕒 توقيت مصر الآن (24 ساعة): *${egypt.time24}*\n\n` +
+            `💡 *للتفعيل:*\n` +
+            `▫️ \`.وضع_الليل 23 7\` (يقفل 23:00 ويفتح 07:00)\n` +
+            `▫️ \`.وضع_الليل 23:30 07:15\` (بدقة الدقائق)\n` +
+            `▫️ \`.وضع_الليل ايقاف\``
+          );
+        }
+        const cLabel = g.nightLock.closeLabel || `${String(g.nightLock.closeH ?? 23).padStart(2, '0')}:00`;
+        const oLabel = g.nightLock.openLabel || `${String(g.nightLock.openH ?? 7).padStart(2, '0')}:00`;
+        return reply(
+          `🌙 *حالة القفل الليلي (توقيت مصر 24 ساعة):* مفعّل 🟢\n` +
+          `🔒 وقت القفل: *${cLabel}*\n` +
+          `🔓 وقت الفتح: *${oLabel}*\n` +
+          `🕒 توقيت مصر الآن: *${egypt.time24}*`
+        );
       }
-      g.nightLock = { closeH, openH, lastState: null };
-      save();
-      return reply(`🌙 *تم ضبط القفل الليلي التلقائي (توقيت مصر):*\n🔒 يُقفل الجروب الساعة: *${closeH}:00*\n🔓 يُفتح الجروب الساعة: *${openH}:00*`);
+
+      const closeT = parseTime24(args[0]);
+      const openT = parseTime24(args[1]);
+      if (!closeT || !openT || closeT.totalMinutes === openT.totalMinutes) {
+        return reply(
+          `💡 *الاستخدام (بتوقيت مصر 24 ساعة):*\n` +
+          `▫️ \`.وضع_الليل 23 7\` (يقفل 23:00 ويفتح 07:00)\n` +
+          `▫️ \`.وضع_الليل 23:30 07:15\` (يقفل 23:30 ويفتح 07:15)\n` +
+          `▫️ \`.وضع_الليل ايقاف\`\n` +
+          `🕒 توقيت مصر الآن: *${egypt.time24}*`
+        );
+      }
+
+      const shouldCloseNow = isWithinTimeWindow(egypt.totalMinutes, closeT.totalMinutes, openT.totalMinutes);
+      let appliedNow = '';
+      if (shouldCloseNow) {
+        try {
+          await sock.groupSettingUpdate(jid, 'announcement');
+          appliedNow = '\n⚡ *تم قفل الجروب فوراً* لأن الوقت الحالي يقع داخل فترة القفل الليلي!';
+        } catch (e) {
+          return reply(`⚠️ تعذر قفل الجروب الآن: تأكد أن البوت مشرف (Admin) في المجموعة.\n(${e?.message || e})`);
+        }
+      }
+
+      g.nightLock = {
+        closeH: closeT.hour,
+        closeM: closeT.minute,
+        openH: openT.hour,
+        openM: openT.minute,
+        closeMins: closeT.totalMinutes,
+        openMins: openT.totalMinutes,
+        closeLabel: closeT.label,
+        openLabel: openT.label,
+        lastState: shouldCloseNow ? 'announcement' : 'not_announcement'
+      };
+      saveNow();
+
+      return reply(
+        `🌙 *تم ضبط القفل الليلي التلقائي (توقيت مصر 24 ساعة):*\n` +
+        `🔒 يُقفل الجروب الساعة: *${closeT.label}*\n` +
+        `🔓 يُفتح الجروب الساعة: *${openT.label}*\n` +
+        `🕒 توقيت مصر الآن: *${egypt.time24}*${appliedNow}`
+      );
     }
   },
 

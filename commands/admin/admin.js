@@ -2,8 +2,8 @@
 // 🛡️ TOKIBOT - REAL GROUP ADMIN & PROTECTION
 // ══════════════════════════════════════════════════════════════
 
-import { db, save } from '../../lib/db.js';
-import { numOf, execGroupParticipantAction } from '../../lib/utils.js';
+import { db, save, saveNow } from '../../lib/db.js';
+import { numOf, execGroupParticipantAction, getEgyptNow } from '../../lib/utils.js';
 import { clearMeta } from '../../handler.js';
 import { downloadMediaMessage } from '@whiskeysockets/baileys';
 
@@ -545,12 +545,24 @@ export default [
       await react('⏳');
       try {
         await sock.groupSettingUpdate(jid, 'announcement');
-        await reply(`🔒 *تم قفل المجموعة مؤقتاً لمدة ${mins} دقيقة.*\n⏰ سيتم فتح المجموعة تلقائياً بعد انقضاء الوقت.`);
+        const unlockAt = Date.now() + mins * 60 * 1000;
+        const unlockEgypt = getEgyptNow(new Date(unlockAt));
+        db.groups[jid] ??= {};
+        db.groups[jid].tempUnlockAt = unlockAt;
+        db.groups[jid].tempUnlockMins = mins;
+        saveNow();
+
+        await reply(`🔒 *تم قفل المجموعة مؤقتاً لمدة ${mins} دقيقة.*\n⏰ سيتم فتح المجموعة تلقائياً الساعة *${unlockEgypt.time24}* بتوقيت مصر (24 ساعة).`);
 
         setTimeout(async () => {
           try {
-            await sock.groupSettingUpdate(jid, 'not_announcement');
-            await sock.sendMessage(jid, { text: `🔓 *انتهى الوقت المحدد (${mins} دقيقة)!* تم إعادة فتح المجموعة لكافة الأعضاء للكتابة. 🎉` });
+            if (!db.groups[jid]?.tempUnlockAt) return;
+            const activeSock = global.__activeMainSock || sock;
+            await activeSock.groupSettingUpdate(jid, 'not_announcement');
+            delete db.groups[jid].tempUnlockAt;
+            delete db.groups[jid].tempUnlockMins;
+            saveNow();
+            await activeSock.sendMessage(jid, { text: `🔓 *انتهى الوقت المحدد (${mins} دقيقة)!* تم إعادة فتح المجموعة لكافة الأعضاء للكتابة. 🎉` });
           } catch {}
         }, mins * 60 * 1000);
       } catch (e) {

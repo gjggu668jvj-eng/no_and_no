@@ -3,7 +3,7 @@
 // ══════════════════════════════════════════════════════════════
 
 import { db, save } from '../../lib/db.js';
-import { numOf, money } from '../../lib/utils.js';
+import { numOf, money, getEgyptNow } from '../../lib/utils.js';
 import config from '../../config.js';
 
 let dailyReportTimer = null;
@@ -13,11 +13,13 @@ export function ensureDailyReportScheduler(sock) {
   if (dailyReportTimer) return;
   dailyReportTimer = setInterval(async () => {
     try {
-      const cairoNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Africa/Cairo' }));
-      const hh = cairoNow.getHours();
-      const mm = cairoNow.getMinutes();
-      const dateKey = `${cairoNow.getFullYear()}-${cairoNow.getMonth() + 1}-${cairoNow.getDate()}`;
-      if (hh === 0 && mm === 0 && lastReportDate !== dateKey) {
+      const egypt = getEgyptNow();
+      const hh = egypt.hour;
+      const mm = egypt.minute;
+      const dateKey = egypt.dateKey;
+      if (hh === 0 && mm <= 2 && lastReportDate !== dateKey) {
+        const activeSock = global.__activeMainSock || sock;
+        if (!activeSock) return;
         lastReportDate = dateKey;
         for (const [gid, g] of Object.entries(db.groups || {})) {
           if (!g?.dailyReport) continue;
@@ -41,7 +43,7 @@ ${lines}
 ┃ 👑 *عضو اليوم المميز:* @${topUid}
 ┃ 🎁 *المكافأة البنكية التلقائية:* +${money(500)} في البنك!
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛`;
-          await sock.sendMessage(gid, { text: msg, mentions }).catch(() => {});
+          await activeSock.sendMessage(gid, { text: msg, mentions }).catch(() => {});
           g.dailyStats = {};
         }
         save();
