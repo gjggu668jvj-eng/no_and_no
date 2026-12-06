@@ -303,20 +303,14 @@ async function start() {
       } catch {}
     }
 
-    // لا نمسح الجلسة إلا إذا تغير الرقم المستهدف ولم يكن هناك SESSION_CREDS صريح
+    // لا نمسح الجلسة المسجلة تلقائياً أبداً عند اختلاف الرقم حتى لا تضيع الجلسة بعد التحديثات
     if (fs.existsSync(mainCredsPath)) {
       try {
         const raw = JSON.parse(fs.readFileSync(mainCredsPath, 'utf8') || '{}');
         const credPhone = raw.me?.id ? raw.me.id.split(':')[0].split('@')[0].replace(/\D/g, '') : '';
         const targetPhone = config.botNumber ? config.botNumber.replace(/\D/g, '') : '';
         if (credPhone && targetPhone && credPhone !== targetPhone) {
-          if (process.env.SESSION_CREDS || sessionRestoredFromEnv) {
-            console.log(`ℹ️ ملاحظة: رقم الجلسة (${credPhone}) يختلف عن BOT_NUMBER (${targetPhone}) — سيتم استخدام SESSION_CREDS بدون مسح الجلسة.`);
-          } else {
-            console.log('🔄 تغير رقم الهاتف المستهدف. جاري تنظيف الجلسة القديمة...');
-            clearPersistedMainSession();
-            clearSessionFiles();
-          }
+          console.log(`ℹ️ ملاحظة: الجلسة المحفوظة للرقم (+${credPhone}) سيتم الإبقاء عليها تلقائياً بدون مسح.`);
         }
       } catch {}
     }
