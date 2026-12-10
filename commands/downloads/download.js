@@ -416,17 +416,55 @@ export default [
   {
     name: 'تحميل',
     aliases: ['dl', 'download'],
-    desc: 'تحميل أي ملف من رابط مباشر (صور، فيديوهات، مستندات)',
-    async run({ text, send, reply, react }) {
-      if (!isUrl(text)) return reply('اكتب رابط مباشر لملف.\nمثال: */تحميل https://site.com/file.pdf*');
+    desc: 'التحميل الذكي الشامل (روابط سوشيال ميديا، روابط مباشرة، أو بحث بالاسم)',
+    async run(c) {
+      const { text, send, reply, react } = c;
+      const q = (text || '').trim();
+      if (!q) return reply('💡 اكتب رابط (يوتيوب، تيك توك، انستا، فيسبوك، ساوندكلاود، ملف مباشر) أو اسم أغنية/فيديو للتحميل.\nمثال: `.تحميل عمرو دياب تملي معاك`');
+      if (!isUrl(q)) {
+        return await sendDownloaded(c, 'audio', q, 'بحث مباشر 🎵');
+      }
+      if (/(youtube\.com|youtu\.be)/i.test(q)) return await sendDownloaded(c, 'video', q, 'يوتيوب');
+      if (/tiktok\.com/i.test(q)) return await sendDownloaded(c, 'video', q, 'تيك توك');
+      if (/instagram\.com/i.test(q)) return await sendDownloaded(c, 'video', q, 'إنستجرام');
+      if (/(facebook\.com|fb\.watch)/i.test(q)) return await sendDownloaded(c, 'video', q, 'فيسبوك');
+      if (/(twitter\.com|x\.com)/i.test(q)) return await sendDownloaded(c, 'video', q, 'تويتر');
+      if (/threads\.net/i.test(q)) return await sendDownloaded(c, 'video', q, 'ثريدز');
+      if (/soundcloud\.com/i.test(q)) return await sendDownloaded(c, 'audio', q, 'ساوندكلاود');
+
       await react('⏳');
-      const { buffer, mime } = await getBuffer(text);
-      const name = decodeURIComponent(new URL(text).pathname.split('/').pop() || 'file');
+      const { buffer, mime } = await getBuffer(q);
+      const name = decodeURIComponent(new URL(q).pathname.split('/').pop() || 'file');
       if (mime.startsWith('image/')) await send({ image: buffer });
       else if (mime.startsWith('video/')) await send({ video: buffer });
       else if (mime.startsWith('audio/')) await send({ audio: buffer, mimetype: mime });
       else await send({ document: buffer, mimetype: mime || 'application/octet-stream', fileName: name });
       await react('✅');
+    },
+  },
+
+  {
+    name: 'موال',
+    aliases: ['مواويل', 'mawwal', 'طرب_شعبي'],
+    desc: 'تحميل مواويل عربية وشعبية وصعيدية كاملة MP3 (بالاسم أو عشوائي)',
+    usage: ['.موال طارق الشيخ', '.موال صعيدي', '.موال'],
+    async run(c) {
+      const defaults = [
+        'موال طارق الشيخ حزين',
+        'موال رضا البحراوي',
+        'موال أحمد شيبة',
+        'موال صعيدي حزين',
+        'موال محمود الليثي',
+        'موال محمد عبد السلام',
+        'موال وديع الصافي',
+        'موال عبد الباسط حمودة'
+      ];
+      const raw = (c.text || '').trim();
+      const q = raw
+        ? (/موال/.test(raw) ? raw : `موال ${raw}`)
+        : defaults[Math.floor(Math.random() * defaults.length)];
+      await c.reply(`🎙️ *جاري تجهيز وتحميل:* ${q} ⏳`);
+      await sendDownloaded(c, 'audio', q, 'مواويل وطرب 🎙️');
     },
   },
 

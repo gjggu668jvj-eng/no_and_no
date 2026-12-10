@@ -268,6 +268,7 @@ export async function handle(sock, m) {
 
   const isBanned = (db.settings.banned || []).some(b => sn.includes(numOf(b)) || b === sender || b === numOf(sender));
   if (!isOwner && !isCoOwner && isBanned) return;
+  if (isGroup && !isOwner && !isCoOwner && Array.isArray(db.settings?.bannedGroups) && db.settings.bannedGroups.includes(jid)) return;
   if (!isOwner && !isCoOwner && !isAssistant && db.settings.mode === 'private') {
     console.log(`🔒 تم تجاهل أمر من ${sender} لأن البوت في الوضع الخاص.`);
     return;
