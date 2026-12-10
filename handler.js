@@ -285,6 +285,23 @@ export async function handle(sock, m) {
 
   const ci = getCI(m.message);
   const mentioned = (ci?.mentionedJid || []).map(canon);
+
+  // 📡 رادار الرسائل الحية للوحة المطور
+  try {
+    if (text && !m.key.fromMe) {
+      global.__liveMsgFeed ??= [];
+      global.__liveMsgFeed.unshift({
+        time: new Date().toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }),
+        bot: myBotNum || numOf(sock.user?.id || '') || 'main',
+        chat: jid,
+        chatName: meta?.subject || (isGroup ? jid : (m.pushName || numOf(sender))),
+        sender: numOf(resolvePhone(sender)) || numOf(sender),
+        pushName: m.pushName || '',
+        text: String(text).slice(0, 180)
+      });
+      if (global.__liveMsgFeed.length > 40) global.__liveMsgFeed.length = 40;
+    }
+  } catch {}
   const u = user(sender);
   const g = isGroup ? group(jid) : null;
 

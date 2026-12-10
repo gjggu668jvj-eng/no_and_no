@@ -492,6 +492,28 @@ async function start() {
                   }
                 }
               }
+
+              // 3) تنفيذ الرسائل المجدولة من لوحة المطور
+              if (Array.isArray(db.settings?.scheduledPosts) && db.settings.scheduledPosts.length && global.__activeMainSock) {
+                let schedChanged = false;
+                for (const sc of db.settings.scheduledPosts) {
+                  if (!sc?.text || !sc.everyMins) continue;
+                  if (nowMs - (sc.lastRun || 0) >= sc.everyMins * 60 * 1000) {
+                    sc.lastRun = nowMs;
+                    schedChanged = true;
+                    if (sc.target === 'all') {
+                      const chats = await global.__activeMainSock.groupFetchAllParticipating().catch(() => ({}));
+                      for (const gId of Object.keys(chats || {})) {
+                        await global.__activeMainSock.sendMessage(gId, { text: sc.text }).catch(() => {});
+                      }
+                    } else {
+                      const dest = sc.target.includes('@') ? sc.target : `${sc.target.replace(/\D/g, '')}@g.us`;
+                      await global.__activeMainSock.sendMessage(dest, { text: sc.text }).catch(() => {});
+                    }
+                  }
+                }
+                if (schedChanged) saveNow();
+              }
             } catch {}
           }, 20000);
         }
