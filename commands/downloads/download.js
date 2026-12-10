@@ -120,15 +120,16 @@ function scoreTrackMatch(query, title = '', author = '', durationSec = 180) {
 
 async function ensureCleanMp3(filePath) {
   if (!filePath || !fs.existsSync(filePath)) return filePath;
-  const outMp3 = filePath.replace(/\.[^.]+$/, '') + '_clean.mp3';
+  const outM4a = filePath.replace(/\.[^.]+$/, '') + '_clean.m4a';
 
   const runConv = (bin) => new Promise((resolve, reject) => {
     execFile(bin, [
       '-y', '-i', filePath,
       '-vn', '-map_metadata', '-1',
       '-ar', '44100', '-ac', '2',
-      '-c:a', 'libmp3lame', '-b:a', '128k',
-      outMp3
+      '-c:a', 'aac', '-b:a', '128k',
+      '-movflags', '+faststart',
+      outM4a
     ], { timeout: 120000, windowsHide: true }, (err) => {
       if (err) reject(err);
       else resolve();
@@ -141,9 +142,9 @@ async function ensureCleanMp3(filePath) {
     if (FFMPEG_BIN !== 'ffmpeg') await runConv('ffmpeg').catch(() => {});
   }
 
-  if (fs.existsSync(outMp3) && fs.statSync(outMp3).size > 8000) {
+  if (fs.existsSync(outM4a) && fs.statSync(outM4a).size > 8000) {
     try { fs.unlinkSync(filePath); } catch {}
-    return outMp3;
+    return outM4a;
   }
   return filePath;
 }
@@ -248,7 +249,7 @@ export async function fetchFromSoundCloudDirect(query) {
     const ranked = list
       .map(t => ({ t, score: scoreTrackMatch(query, t.title || '', t.user?.username || '', Math.floor((t.duration || 0) / 1000)) }))
       .sort((a, b) => b.score - a.score);
-    if (!ranked[0] || ranked[0].score < 0.45) return null;
+    if (!ranked[0] || ranked[0].score < 0.30) return null;
     const track = ranked[0].t;
     const fullTranscodings = track.media.transcodings.filter(c => !c.snipped && !String(c.url || '').includes('/preview'));
 
@@ -532,8 +533,8 @@ async function sendDownloaded(c, kind, query, label) {
     const ext = path.extname(file).slice(1).toLowerCase();
     if (buf.length > MAX) return reply('❌ حجم الملف يتجاوز الحد الأقصى لواتساب (95MB).');
     if (kind === 'audio') {
-      if (ext === 'mp3') await send({ audio: buf, mimetype: 'audio/mpeg', fileName: 'audio.mp3' });
-      else if (ext === 'm4a' || ext === 'mp4') await send({ audio: buf, mimetype: 'audio/mp4' });
+      if (ext === 'm4a' || ext === 'mp4') await send({ audio: buf, mimetype: 'audio/mp4', ptt: false });
+      else if (ext === 'mp3') await send({ audio: buf, mimetype: 'audio/mpeg', ptt: false });
       else await send({ document: buf, mimetype: 'audio/' + ext, fileName: path.basename(file) });
     } else if (buf.length > 60 * 1024 * 1024 || ext !== 'mp4') {
       await send({ document: buf, mimetype: 'video/' + (ext || 'mp4'), fileName: path.basename(file) });

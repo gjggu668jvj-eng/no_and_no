@@ -39,16 +39,18 @@ async function processAudioEffect({ sock, jid, m, text, getMedia, reply, react }
     }
 
     await react('🎚️');
-    const ext = asPtt ? 'ogg' : 'mp3';
+    const ext = asPtt ? 'ogg' : 'm4a';
     tmpOut = path.join(TMP, `out_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${ext}`);
-    const codecArgs = asPtt ? ['-c:a', 'libopus', '-b:a', '64k'] : ['-c:a', 'libmp3lame', '-b:a', '192k'];
+    const codecArgs = asPtt
+      ? ['-c:a', 'libopus', '-b:a', '64k']
+      : ['-ar', '44100', '-ac', '2', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart'];
 
-    await execFileAsync(FFMPEG_BIN, ['-y', '-i', inputPath, '-vn', '-af', filter, ...codecArgs, tmpOut], { timeout: 120000 });
+    await execFileAsync(FFMPEG_BIN, ['-y', '-i', inputPath, '-vn', '-map_metadata', '-1', '-af', filter, ...codecArgs, tmpOut], { timeout: 120000 });
     const outBuf = fs.readFileSync(tmpOut);
 
     await sock.sendMessage(jid, {
       audio: outBuf,
-      mimetype: asPtt ? 'audio/ogg; codecs=opus' : 'audio/mpeg',
+      mimetype: asPtt ? 'audio/ogg; codecs=opus' : 'audio/mp4',
       ptt: asPtt
     }, { quoted: m });
     await react('✅');
