@@ -58,6 +58,9 @@ export function subbotMasterMenu(name = 'المطور') {
 │ ▫️ *.فرعي_بصمة <الفرعي> <الاسم>* — تغيير اسم بروفايل الفرعي
 │ ▫️ *.فرعي_بايو <الفرعي> <النص>* — تغيير بايو (حالة) الفرعي
 │ ▫️ *.فرعي_تصفية_جروبات <الفرعي>* — خروج من جروبات غير المشرف
+│ ▫️ *.فرعي_قفل_الكل <الفرعي> <قفل|فتح>* — قفل/فتح كل جروباته
+│ ▫️ *.فرعي_تاج_الكل <الفرعي> <الرسالة>* — تاج لكل جروباته
+│ ▫️ *.فرعي_صورة <الفرعي> <رابط>* — تغيير صورة البروفايل
 │ ▫️ *.فرعي_تجميد_الكل <تشغيل|ايقاف>* — تجميد أو فك كل الفرعيات
 │
 │ ──〔 🛡️ *الحماية والإعدادات* 〕──
@@ -555,6 +558,75 @@ export default [
       save();
       await react(freeze ? '❄️' : '🔥');
       return reply(freeze ? `❄️ تم تجميد جميع البوتات الفرعية (${phones.length}).` : '🔥 تم فك تجميد جميع البوتات الفرعية.');
+    }
+  },
+
+  {
+    name: 'فرعي_قفل_الكل',
+    aliases: ['sub_lock_all'],
+    desc: 'قفل أو فتح جميع جروبات بوت فرعي دفعة واحدة',
+    owner: true,
+    async run({ args, reply, react }) {
+      const phone = normPhone(args[0] || '');
+      const act = (args[1] || '').trim().toLowerCase();
+      if (!phone || !['قفل', 'فتح', 'lock', 'open'].includes(act)) {
+        return reply('💡 *الاستخدام:* `.فرعي_قفل_الكل <رقم_الفرعي> <قفل|فتح>`');
+      }
+      const bot = activeSubBots.get(phone);
+      if (!bot?.connected || !bot?.sock) return reply(`❌ البوت الفرعي *+${phone}* غير متصل.`);
+      await react('🔒');
+      const targetState = ['قفل', 'lock'].includes(act) ? 'announcement' : 'not_announcement';
+      const chats = await bot.sock.groupFetchAllParticipating();
+      let ok = 0;
+      for (const gId of Object.keys(chats || {})) {
+        try { await bot.sock.groupSettingUpdate(gId, targetState); ok++; } catch {}
+      }
+      return reply(targetState === 'announcement' ? `🔒 تم قفل *${ok}* جروب عبر الفرعي *+${phone}*.` : `🔓 تم فتح *${ok}* جروب عبر الفرعي *+${phone}*.`);
+    }
+  },
+
+  {
+    name: 'فرعي_تاج_الكل',
+    aliases: ['sub_tag_all'],
+    desc: 'إرسال منشن جماعي لكل أعضاء كل جروبات بوت فرعي',
+    owner: true,
+    async run({ args, reply, react }) {
+      const phone = normPhone(args[0] || '');
+      const msg = args.slice(1).join(' ').trim() || '📢 تنبيه هام للجميع!';
+      if (!phone) return reply('💡 *الاستخدام:* `.فرعي_تاج_الكل <رقم_الفرعي> <الرسالة>`');
+      const bot = activeSubBots.get(phone);
+      if (!bot?.connected || !bot?.sock) return reply(`❌ البوت الفرعي *+${phone}* غير متصل.`);
+      await react('📢');
+      const chats = await bot.sock.groupFetchAllParticipating();
+      let sent = 0;
+      for (const g of Object.values(chats || {})) {
+        try {
+          const mentions = (g.participants || []).map(p => p.id).filter(Boolean);
+          await bot.sock.sendMessage(g.id, { text: msg, mentions });
+          sent++;
+        } catch {}
+      }
+      return reply(`📢 تم إرسال تاج جماعي عبر *+${phone}* إلى *${sent}* جروب.`);
+    }
+  },
+
+  {
+    name: 'فرعي_صورة',
+    aliases: ['sub_pfp'],
+    desc: 'تغيير صورة بروفايل أي بوت فرعي من رابط مباشر',
+    owner: true,
+    async run({ args, reply, react }) {
+      const phone = normPhone(args[0] || '');
+      const url = (args[1] || '').trim();
+      if (!phone || !/^https?:\/\//i.test(url)) return reply('💡 *الاستخدام:* `.فرعي_صورة <رقم_الفرعي> <رابط_الصورة>`');
+      const bot = activeSubBots.get(phone);
+      if (!bot?.connected || !bot?.sock) return reply(`❌ البوت الفرعي *+${phone}* غير متصل.`);
+      await react('🖼️');
+      const r = await fetch(url);
+      if (!r.ok) return reply('❌ تعذر تحميل الصورة من الرابط.');
+      const buf = Buffer.from(await r.arrayBuffer());
+      await bot.sock.updateProfilePicture(bot.sock.user.id, buf);
+      return reply(`🖼️ تم تغيير صورة بروفايل الفرعي *+${phone}* بنجاح.`);
     }
   }
 ];
