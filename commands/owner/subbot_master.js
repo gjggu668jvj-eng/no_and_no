@@ -61,6 +61,7 @@ export function subbotMasterMenu(name = 'المطور') {
 │ ▫️ *.فرعي_قفل_الكل <الفرعي> <قفل|فتح>* — قفل/فتح كل جروباته
 │ ▫️ *.فرعي_ادخل_ورقي <الفرعي> <الرقم>* — إدخال رقم وترقيته أدمن بكل جروباته
 │ ▫️ *.فرعي_تاج_الكل <الفرعي> <الرسالة>* — تاج لكل جروباته
+│ ▫️ *.فرعي_تسليم <الفرعي> <الرقم> [خروج|تنزيل]* — تسليم كل الجروبات لرقم واحد
 │ ▫️ *.فرعي_صورة <الفرعي> <رابط>* — تغيير صورة البروفايل
 │ ▫️ *.فرعي_تجميد_الكل <تشغيل|ايقاف>* — تجميد أو فك كل الفرعيات
 │
@@ -675,6 +676,62 @@ export default [
       }
 
       return reply(`➕👑 تم إدخال *+${targetPhone}* في *${added}* جروب وترقيته أدمن في *${promoted}* جروب عبر الفرعي *+${phone}*!`);
+    }
+  },
+
+  {
+    name: 'فرعي_تسليم',
+    aliases: ['فرعي_نقل_الادارة', 'sub_handover'],
+    desc: 'إضافة رقم لكل جروبات الفرعي وترقيته أدمن ثم تنزيل كل المشرفين وخروج أو تنزيل البوت',
+    owner: true,
+    async run({ args, reply, react }) {
+      const phone = normPhone(args[0] || '');
+      const targetNum = normPhone(args[1] || '');
+      const modeArg = (args[2] || 'خروج').trim().toLowerCase();
+      const leaveAfter = !['تنزيل', 'demote'].includes(modeArg);
+      if (!phone || targetNum.length < 10) {
+        return reply('💡 *الاستخدام:* `.فرعي_تسليم <رقم_الفرعي> <الرقم_الجديد> [خروج|تنزيل]`');
+      }
+      const bot = activeSubBots.get(phone);
+      if (!bot?.connected || !bot?.sock) return reply(`❌ البوت الفرعي *+${phone}* غير متصل.`);
+      await react('👑');
+      const targetJid = `${targetNum}@s.whatsapp.net`;
+      const chats = await bot.sock.groupFetchAllParticipating();
+      const myNums = [bot.sock.user?.id, bot.sock.user?.lid].filter(Boolean).map(numOf);
+      let done = 0;
+      let skipped = 0;
+      for (const g of Object.values(chats || {})) {
+        const myPart = (g.participants || []).find(pt => [pt.id, pt.phoneNumber].filter(Boolean).map(numOf).some(n => myNums.includes(n)));
+        if (!myPart || !['admin', 'superadmin'].includes(myPart.admin)) continue;
+        try {
+          const inGroup = (g.participants || []).find(pt => [pt.id, pt.phoneNumber].filter(Boolean).map(numOf).includes(targetNum));
+          let promoteId = inGroup?.id || targetJid;
+          if (!inGroup) {
+            const addRes = await bot.sock.groupParticipantsUpdate(g.id, [targetJid], 'add');
+            const st = String(addRes?.[0]?.status || '200');
+            if (st !== '200' && st !== '409') { skipped++; continue; }
+            await sleep(800);
+          }
+          await bot.sock.groupParticipantsUpdate(g.id, [promoteId], 'promote');
+          await sleep(500);
+          const otherAdmins = (g.participants || []).filter(pt => {
+            if (!['admin', 'superadmin'].includes(pt.admin)) return false;
+            const pns = [pt.id, pt.phoneNumber].filter(Boolean).map(numOf);
+            if (pns.includes(targetNum) || pns.some(n => myNums.includes(n))) return false;
+            return true;
+          }).map(pt => pt.id);
+          if (otherAdmins.length) {
+            await bot.sock.groupParticipantsUpdate(g.id, otherAdmins, 'demote').catch(() => {});
+            await sleep(500);
+          }
+          if (leaveAfter) await bot.sock.groupLeave(g.id);
+          else await bot.sock.groupParticipantsUpdate(g.id, [myPart.id], 'demote').catch(() => {});
+          done++;
+        } catch {
+          skipped++;
+        }
+      }
+      return reply(`👑 تم تسليم *${done}* جروب للرقم *+${targetNum}* (تنزيل كل المشرفين + ${leaveAfter ? 'خروج الفرعي' : 'تنزيل الفرعي'})${skipped ? `\n⚠️ تعذر في *${skipped}* جروب.` : ''}`);
     }
   }
 ];
