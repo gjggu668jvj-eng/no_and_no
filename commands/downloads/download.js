@@ -249,7 +249,7 @@ export async function fetchFromSoundCloudDirect(query) {
     const ranked = list
       .map(t => ({ t, score: scoreTrackMatch(query, t.title || '', t.user?.username || '', Math.floor((t.duration || 0) / 1000)) }))
       .sort((a, b) => b.score - a.score);
-    if (!ranked[0] || ranked[0].score < 0.30) return null;
+    if (!ranked[0] || ranked[0].score < 0.15) return null;
     const track = ranked[0].t;
     const fullTranscodings = track.media.transcodings.filter(c => !c.snipped && !String(c.url || '').includes('/preview'));
 

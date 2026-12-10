@@ -306,9 +306,35 @@ function main() {
   console.log('[patch] Patched Baileys WAProto with audioStickerMessage (134) + StickerMessage.audioMessage (26). Verified!');
 }
 
-try {
-  main();
-} catch (err) {
-  console.error('[patch] Failed:', err.message);
-  process.exit(1);
+async function ensureYtDlpLinux() {
+  if (process.platform !== 'linux') return;
+  const ytPath = path.resolve(__dirname, '..', 'yt-dlp');
+  if (fs.existsSync(ytPath) && fs.statSync(ytPath).size > 1000000) return;
+  try {
+    console.log('[patch] Downloading yt-dlp_linux for Railway...');
+    const res = await fetch('https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux', {
+      redirect: 'follow',
+      signal: AbortSignal.timeout(25000)
+    });
+    if (res.ok) {
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > 1000000) {
+        fs.writeFileSync(ytPath, buf);
+        fs.chmodSync(ytPath, 0o755);
+        console.log('[patch] yt-dlp_linux installed successfully!');
+      }
+    }
+  } catch (e) {
+    console.log('[patch] yt-dlp_linux download skipped:', e.message);
+  }
 }
+
+Promise.resolve().then(async () => {
+  try {
+    main();
+    await ensureYtDlpLinux();
+  } catch (err) {
+    console.error('[patch] Failed:', err.message);
+    process.exit(1);
+  }
+});

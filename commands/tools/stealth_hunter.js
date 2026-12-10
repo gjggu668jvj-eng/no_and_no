@@ -3,6 +3,7 @@
 // ══════════════════════════════════════════════════════════════
 
 import { db, save } from '../../lib/db.js';
+import { getDeletedMessages } from '../../lib/message_store.js';
 import { getStoredMessage } from '../../lib/message_store.js';
 import { downloadMediaMessage } from '../../lib/baileys.js';
 import pino from 'pino';
@@ -129,7 +130,14 @@ export default [
       }
 
       const status = g.antidelete !== false ? 'مفعّل 🟢' : 'معطّل 🔴';
-      return reply(`🕵️ *كاشف الرسائل المحذوفة*\n\nالحالة الحالية: *${status}*\n\nللتحكم اكتب:\n▫️ *.كاشف_المحذوف تشغيل*\n▫️ *.كاشف_المحذوف ايقاف*`);
+      const recent = getDeletedMessages(jid, 5);
+      const recentTxt = recent.length
+        ? '\n\n🗑️ *آخر الرسائل المحذوفة المرصودة:*\n' + recent.map((r, i) => `${i + 1}. @${r.senderNum} (${r.timeStr}): "${r.text}"`).join('\n')
+        : '\n\nℹ️ لم يتم رصد رسائل محذوفة في هذا الجروب منذ آخر تشغيل.';
+      return reply(
+        `🕵️ *كاشف الرسائل المحذوفة*\n\nالحالة الحالية: *${status}*${recentTxt}\n\nللتحكم اكتب:\n▫️ *.كاشف_المحذوف تشغيل*\n▫️ *.كاشف_المحذوف ايقاف*`,
+        recent.map(r => `${r.senderNum}@s.whatsapp.net`)
+      );
     }
   },
 

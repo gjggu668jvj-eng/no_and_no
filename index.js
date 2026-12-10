@@ -97,7 +97,7 @@ import { handle } from './handler.js';
 import { onParticipants } from './lib/events.js';
 import config from './config.js';
 import { db, saveNow } from './lib/db.js';
-import { saveMessage, getStoredMessage } from './lib/message_store.js';
+import { saveMessage, getStoredMessage, handleAntiDeleteAndCache } from './lib/message_store.js';
 import { rememberLid, resolvePhone, numOf, getEgyptNow, isWithinTimeWindow } from './lib/utils.js';
 import { initAutoBackup } from './lib/backup.js';
 import { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, Browsers } from './lib/baileys.js';
@@ -625,36 +625,9 @@ async function start() {
       for (const m of messages) {
         if (!m?.message) continue;
 
-        // كاشف الرسائل المحذوفة (Anti-Delete)
-        const protoMsg = m.message?.protocolMessage;
-        if (protoMsg && (protoMsg.type === 0 || protoMsg.type === 5)) {
-          const deletedId = protoMsg.key?.id;
-          const jid = m.key.remoteJid;
-          if (deletedId && jid?.endsWith('@g.us')) {
-            const g = db.groups[jid] || {};
-            if (g.antidelete !== false) {
-              const old = getStoredMessage(deletedId);
-              if (old && !old.fromMe) {
-                const senderNum = (old.participant || m.key.participant || '').split('@')[0];
-                let alert = `╭━━━〔 🕵️ *كاشف الرسائل المحذوفة* 〕━━━╮\n│\n` +
-                  `│ 👤 العضو: @${senderNum}\n` +
-                  `│ 🕒 الوقت: ${new Date(old.timestamp).toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo', hour12: false })} (توقيت مصر)\n` +
-                  `│ 🗑️ قام بحذف الرسالة التالية:\n`;
-                if (old.text) alert += `│ 💬 "${old.text}"\n`;
-                alert += `│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
-
-                if (old.media && old.mime?.startsWith('image/')) {
-                  sock.sendMessage(jid, { image: old.media, caption: alert, mentions: [old.participant].filter(Boolean) }).catch(() => {});
-                } else if (old.media && old.mime?.startsWith('video/')) {
-                  sock.sendMessage(jid, { video: old.media, caption: alert, mentions: [old.participant].filter(Boolean) }).catch(() => {});
-                } else {
-                  sock.sendMessage(jid, { text: alert, mentions: [old.participant].filter(Boolean) }).catch(() => {});
-                }
-              }
-            }
-          }
-          continue;
-        }
+        // كاشف الرسائل المحذوفة (Anti-Delete) + تخزين الرسائل والوسائط
+        const wasDeleted = await handleAntiDeleteAndCache(sock, m, downloadMediaMessage);
+        if (wasDeleted) continue;
 
         // صائد رسائل العرض لمرة واحدة تلقائياً وتخزينها للفك الفوري (Auto-Unveil ViewOnce)
         const isVO = Boolean(m.message?.viewOnceMessage || m.message?.viewOnceMessageV2 || m.message?.viewOnceMessageV2Extension);
@@ -685,11 +658,6 @@ async function start() {
           } catch (e) {
             console.error('ملاحظة فك وسائط المرة الواحدة:', e.message);
           }
-        }
-
-        // تخزين الرسالة للرجوع إليها عند الحذف (إذا لم تكن مخزنة مع الوسائط بالفعل)
-        if (!isVO) {
-          saveMessage(m);
         }
 
         console.log(`📩 [رسالة جديدة] من: ${m.key.remoteJid} | fromMe: ${m.key.fromMe}`);
