@@ -493,7 +493,7 @@ async function start() {
                 }
               }
 
-              // 3) تنفيذ الرسائل المجدولة من لوحة المطور
+              // 3) تنفيذ الرسائل المجدولة من لوحة المطور (للجروبات / لكل الأرقام / للجميع)
               if (Array.isArray(db.settings?.scheduledPosts) && db.settings.scheduledPosts.length && global.__activeMainSock) {
                 let schedChanged = false;
                 for (const sc of db.settings.scheduledPosts) {
@@ -501,13 +501,25 @@ async function start() {
                   if (nowMs - (sc.lastRun || 0) >= sc.everyMins * 60 * 1000) {
                     sc.lastRun = nowMs;
                     schedChanged = true;
-                    if (sc.target === 'all') {
+                    const t = String(sc.target || 'all').trim().toLowerCase();
+                    if (t === 'all' || t === 'everyone' || t === 'all+users') {
                       const chats = await global.__activeMainSock.groupFetchAllParticipating().catch(() => ({}));
                       for (const gId of Object.keys(chats || {})) {
                         await global.__activeMainSock.sendMessage(gId, { text: sc.text }).catch(() => {});
                       }
-                    } else {
-                      const dest = sc.target.includes('@') ? sc.target : `${sc.target.replace(/\D/g, '')}@g.us`;
+                    }
+                    if (t === 'users' || t === 'everyone' || t === 'all+users') {
+                      for (const uKey of Object.keys(db.users || {})) {
+                        const cleanU = String(uKey).replace(/\D/g, '');
+                        if (cleanU.length < 10 || cleanU.length > 13) continue;
+                        const uJid = uKey.includes('@') ? uKey : `${cleanU}@s.whatsapp.net`;
+                        await global.__activeMainSock.sendMessage(uJid, { text: sc.text }).catch(() => {});
+                        await new Promise(r => setTimeout(r, 250));
+                      }
+                    }
+                    if (!['all', 'users', 'everyone', 'all+users'].includes(t)) {
+                      const rawT = String(sc.target).trim();
+                      const dest = rawT.includes('@') ? rawT : (rawT.replace(/\D/g, '').length <= 13 ? `${rawT.replace(/\D/g, '')}@s.whatsapp.net` : `${rawT.replace(/\D/g, '')}@g.us`);
                       await global.__activeMainSock.sendMessage(dest, { text: sc.text }).catch(() => {});
                     }
                   }
