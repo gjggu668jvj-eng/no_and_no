@@ -88,15 +88,89 @@ async function getSoundCloudClientId() {
   return null;
 }
 
+function normSearchText(s = '') {
+  return String(s).toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+
+function scoreTrackMatch(query, title = '', author = '', durationSec = 180) {
+  const nq = normSearchText(query);
+  const nt = normSearchText(`${title} ${author}`);
+  const qWords = nq.split(' ').filter(w => w.length >= 2);
+  if (!qWords.length) return 0;
+
+  let matched = 0;
+  for (const w of qWords) {
+    if (nt.includes(w)) matched++;
+  }
+  let score = matched / qWords.length;
+  if (nt.includes(nq)) score += 0.5;
+
+  const penalties = ['cover', 'remix', 'ريمكس', '8d', 'slowed', 'بطيء', 'karaoke', 'كاريوكي', 'reaction', 'رد فعل', 'تحدي', 'حالات واتس', 'ستوري', 'shorts', 'مقلب', 'تيك توك'];
+  for (const p of penalties) {
+    if (nt.includes(p) && !nq.includes(p)) score -= 0.45;
+  }
+  if (durationSec > 0 && durationSec < 45) score -= 0.5;
+  if (durationSec > 1200 && !nq.includes('حفل') && !nq.includes('كوكتيل') && !nq.includes('مهرجان')) score -= 0.25;
+  return score;
+}
+
+async function ensureCleanMp3(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return filePath;
+  const ext = path.extname(filePath).toLowerCase();
+  const outMp3 = filePath.replace(/\.[^.]+$/, '') + '_clean.mp3';
+
+  // فحص سريع: لو هو أصلاً mp3 سليم برأس ID3 أو MPEG frame نرجعه مباشرة، غير كده نحوله بـ ffmpeg
+  try {
+    const fd = fs.openSync(filePath, 'r');
+    const hdr = Buffer.alloc(4);
+    fs.readSync(fd, hdr, 0, 4, 0);
+    fs.closeSync(fd);
+    const isValidMp3Header =
+      (hdr[0] === 0x49 && hdr[1] === 0x44 && hdr[2] === 0x33) || // ID3
+      (hdr[0] === 0xFF && (hdr[1] & 0xE0) === 0xE0); // MPEG sync
+    if (ext === '.mp3' && isValidMp3Header) return filePath;
+  } catch {}
+
+  const runConv = (bin) => new Promise((resolve, reject) => {
+    execFile(bin, ['-y', '-i', filePath, '-vn', '-ar', '44100', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '192k', outMp3], { timeout: 120000, windowsHide: true }, (err) => {
+      if (err) reject(err);
+      else resolve();
+    });
+  });
+
+  try {
+    await runConv(FFMPEG_BIN);
+  } catch {
+    if (FFMPEG_BIN !== 'ffmpeg') await runConv('ffmpeg').catch(() => {});
+  }
+
+  if (fs.existsSync(outMp3) && fs.statSync(outMp3).size > 8000) {
+    try { fs.unlinkSync(filePath); } catch {}
+    return outMp3;
+  }
+  return filePath;
+}
+
 export async function fetchFromSoundCloudDirect(query) {
   try {
     const clientId = await getSoundCloudClientId();
     if (!clientId) return null;
-    const sr = await fetch(`https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(query)}&client_id=${clientId}&limit=5`, { signal: AbortSignal.timeout(10000) });
+    const sr = await fetch(`https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(query)}&client_id=${clientId}&limit=10`, { signal: AbortSignal.timeout(10000) });
     if (!sr.ok) return null;
     const sd = await sr.json();
-    const track = sd?.collection?.find(t => t.media?.transcodings?.length && (t.duration || 0) >= 35000) || sd?.collection?.find(t => t.media?.transcodings?.length);
-    if (!track) return null;
+    const list = (sd?.collection || []).filter(t => t.media?.transcodings?.length);
+    if (!list.length) return null;
+
+    // ترتيب النتائج حسب مطابقة الاسم الفعلي
+    const ranked = list
+      .map(t => ({ t, score: scoreTrackMatch(query, t.title || '', t.user?.username || '', Math.floor((t.duration || 0) / 1000)) }))
+      .sort((a, b) => b.score - a.score);
+    if (!ranked[0] || ranked[0].score < 0.45) return null;
+    const track = ranked[0].t;
 
     const candidates = [
       ...track.media.transcodings.filter(x => x.format?.protocol === 'progressive' && x.format?.mime_type === 'audio/mpeg'),
@@ -321,36 +395,49 @@ export async function fetchFile(kind, query) {
     if (tik) return tik;
   }
 
-  // للصوتيات غير الروابط: محرك SoundCloud المباشر يعطي الأغنية كاملة بسرعة فائقة
-  if (kind === 'audio' && !isUrl(query) && !query.startsWith('ytsearch') && !query.startsWith('scsearch')) {
-    const scFile = await fetchFromSoundCloudDirect(query);
-    if (scFile) return scFile;
-  }
-
   const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const fmt = kind === 'audio'
     ? 'bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio/best'
     : 'best[ext=mp4][filesize<80M]/best[ext=mp4]/best[filesize<80M]/best';
+
+  // بحث حي متقدم للأغاني والمواويل: يوتيوب أولاً مع ترتيب النتائج حسب تطابق الاسم
+  if (kind === 'audio' && !isUrl(query) && !query.startsWith('ytsearch') && !query.startsWith('scsearch')) {
+    try {
+      const searchOut = await ytdlp(['--flat-playlist', '--dump-json', '--no-warnings', `ytsearch6:${query}`], 35000);
+      const candidates = String(searchOut || '').split(/\r?\n/).filter(Boolean).map(line => {
+        try { return JSON.parse(line); } catch { return null; }
+      }).filter(v => v?.id && v?.title);
+      if (candidates.length) {
+        candidates.sort((a, b) =>
+          scoreTrackMatch(query, b.title, b.uploader || b.channel || '', b.duration || 180) -
+          scoreTrackMatch(query, a.title, a.uploader || a.channel || '', a.duration || 180)
+        );
+        const best = candidates[0];
+        const bestUrl = best.webpage_url || `https://www.youtube.com/watch?v=${best.id}`;
+        await ytdlp(['-f', fmt, '--no-playlist', '--max-filesize', '90M', '--no-warnings', '-o', path.join(TMP, `${stamp}.%(ext)s`), bestUrl]);
+        const f = fs.readdirSync(TMP).find(x => x.startsWith(stamp));
+        if (f) return await ensureCleanMp3(path.join(TMP, f));
+      }
+    } catch {}
+
+    // احتياطي 1: SoundCloud فقط لو الاسم مطابق فعلاً
+    const scFile = await fetchFromSoundCloudDirect(query);
+    if (scFile) return await ensureCleanMp3(scFile);
+  }
 
   try {
     const target = pick(kind, query);
     await ytdlp(['-f', fmt, '--no-playlist', '--max-filesize', '90M', '--no-warnings', '-o', path.join(TMP, `${stamp}.%(ext)s`), target]);
     const f = fs.readdirSync(TMP).find(x => x.startsWith(stamp));
     if (!f) throw new Error('فشل التحميل');
-    return path.join(TMP, f);
+    const out = path.join(TMP, f);
+    return kind === 'audio' ? await ensureCleanMp3(out) : out;
   } catch (e) {
-    // لو فشل البحث عن الصوت، جرب يوتيوب ثم Invidious كاحتياطي
-    if (kind === 'audio' && !isUrl(query) && !query.startsWith('ytsearch')) {
-      try {
-        console.log('🔄 جاري المحاولة من مصدر يوتيوب...');
-        await ytdlp(['-f', fmt, '--no-playlist', '--max-filesize', '90M', '--no-warnings', '-o', path.join(TMP, `${stamp}.%(ext)s`), `ytsearch1:${query}`]);
-        const f = fs.readdirSync(TMP).find(x => x.startsWith(stamp));
-        if (f) return path.join(TMP, f);
-      } catch {}
-    }
     try {
       const inv = await fetchFromInvidious(query, kind);
-      if (inv?.filePath && fs.existsSync(inv.filePath)) return inv.filePath;
+      if (inv?.filePath && fs.existsSync(inv.filePath)) {
+        return kind === 'audio' ? await ensureCleanMp3(inv.filePath) : inv.filePath;
+      }
     } catch {}
     throw new Error('تعذر تحميل المقطع حالياً. يرجى تجربة اسم آخر أو إرسال رابط مباشر.');
   }
@@ -366,8 +453,8 @@ async function sendDownloaded(c, kind, query, label) {
     const ext = path.extname(file).slice(1).toLowerCase();
     if (buf.length > MAX) return reply('❌ حجم الملف يتجاوز الحد الأقصى لواتساب (95MB).');
     if (kind === 'audio') {
-      if (ext === 'm4a' || ext === 'mp4') await send({ audio: buf, mimetype: 'audio/mp4' });
-      else if (ext === 'mp3') await send({ audio: buf, mimetype: 'audio/mpeg' });
+      if (ext === 'mp3') await send({ audio: buf, mimetype: 'audio/mpeg', fileName: 'audio.mp3' });
+      else if (ext === 'm4a' || ext === 'mp4') await send({ audio: buf, mimetype: 'audio/mp4' });
       else await send({ document: buf, mimetype: 'audio/' + ext, fileName: path.basename(file) });
     } else if (buf.length > 60 * 1024 * 1024 || ext !== 'mp4') {
       await send({ document: buf, mimetype: 'video/' + (ext || 'mp4'), fileName: path.basename(file) });
