@@ -120,23 +120,16 @@ function scoreTrackMatch(query, title = '', author = '', durationSec = 180) {
 
 async function ensureCleanMp3(filePath) {
   if (!filePath || !fs.existsSync(filePath)) return filePath;
-  const ext = path.extname(filePath).toLowerCase();
   const outMp3 = filePath.replace(/\.[^.]+$/, '') + '_clean.mp3';
 
-  // فحص سريع: لو هو أصلاً mp3 سليم برأس ID3 أو MPEG frame نرجعه مباشرة، غير كده نحوله بـ ffmpeg
-  try {
-    const fd = fs.openSync(filePath, 'r');
-    const hdr = Buffer.alloc(4);
-    fs.readSync(fd, hdr, 0, 4, 0);
-    fs.closeSync(fd);
-    const isValidMp3Header =
-      (hdr[0] === 0x49 && hdr[1] === 0x44 && hdr[2] === 0x33) || // ID3
-      (hdr[0] === 0xFF && (hdr[1] & 0xE0) === 0xE0); // MPEG sync
-    if (ext === '.mp3' && isValidMp3Header) return filePath;
-  } catch {}
-
   const runConv = (bin) => new Promise((resolve, reject) => {
-    execFile(bin, ['-y', '-i', filePath, '-vn', '-ar', '44100', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '192k', outMp3], { timeout: 120000, windowsHide: true }, (err) => {
+    execFile(bin, [
+      '-y', '-i', filePath,
+      '-vn', '-map_metadata', '-1',
+      '-ar', '44100', '-ac', '2',
+      '-c:a', 'libmp3lame', '-b:a', '128k',
+      outMp3
+    ], { timeout: 120000, windowsHide: true }, (err) => {
       if (err) reject(err);
       else resolve();
     });
@@ -155,6 +148,87 @@ async function ensureCleanMp3(filePath) {
   return filePath;
 }
 
+function parseLengthSec(lenStr = '') {
+  const parts = String(lenStr || '').split(':').map(x => parseInt(x, 10)).filter(x => !isNaN(x));
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return 180;
+}
+
+async function searchYouTubeLive(query) {
+  try {
+    const res = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&hl=ar`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+        'Accept-Language': 'ar,en;q=0.9'
+      },
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!res.ok) return [];
+    const html = await res.text();
+    const m = html.match(/var ytInitialData = (\{[\s\S]*?\});<\/script>/);
+    if (!m) return [];
+    const data = JSON.parse(m[1]);
+    const contents = data?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
+    const items = [];
+    for (const sec of contents) {
+      for (const it of (sec?.itemSectionRenderer?.contents || [])) {
+        const vr = it?.videoRenderer;
+        if (!vr?.videoId) continue;
+        const title = vr.title?.runs?.map(r => r.text).join('') || '';
+        const author = vr.ownerText?.runs?.map(r => r.text).join('') || '';
+        const durSec = parseLengthSec(vr.lengthText?.simpleText || '');
+        if (!title) continue;
+        items.push({
+          videoId: vr.videoId,
+          title,
+          author,
+          durSec,
+          score: scoreTrackMatch(query, title, author, durSec)
+        });
+      }
+    }
+    return items.sort((a, b) => b.score - a.score);
+  } catch {
+    return [];
+  }
+}
+
+const PIPED_INSTANCES = [
+  'https://pipedapi.kavin.rocks',
+  'https://pipedapi.adminforge.de',
+  'https://api.piped.private.coffee'
+];
+
+async function fetchFromPiped(videoId, kind) {
+  for (const inst of PIPED_INSTANCES) {
+    try {
+      const r = await fetch(`${inst}/streams/${videoId}`, { signal: AbortSignal.timeout(12000) });
+      if (!r.ok) continue;
+      const d = await r.json();
+      let streamUrl = null;
+      let ext = kind === 'audio' ? 'm4a' : 'mp4';
+      if (kind === 'audio') {
+        const a = (d.audioStreams || []).sort((x, y) => (y.bitrate || 0) - (x.bitrate || 0))[0];
+        streamUrl = a?.url;
+      } else {
+        const v = (d.videoStreams || []).filter(s => !s.videoOnly).sort((x, y) => parseInt(y.quality || '0', 10) - parseInt(x.quality || '0', 10))[0];
+        streamUrl = v?.url;
+      }
+      if (!streamUrl) continue;
+      const dl = await fetch(streamUrl, { signal: AbortSignal.timeout(90000) });
+      if (!dl.ok) continue;
+      const buf = Buffer.from(await dl.arrayBuffer());
+      if (buf.length < 10000) continue;
+      const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+      const filePath = path.join(TMP, `${stamp}.${ext}`);
+      fs.writeFileSync(filePath, buf);
+      return { filePath, title: d.title || 'بدون عنوان' };
+    } catch { continue; }
+  }
+  return null;
+}
+
 export async function fetchFromSoundCloudDirect(query) {
   try {
     const clientId = await getSoundCloudClientId();
@@ -162,22 +236,28 @@ export async function fetchFromSoundCloudDirect(query) {
     const sr = await fetch(`https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(query)}&client_id=${clientId}&limit=10`, { signal: AbortSignal.timeout(10000) });
     if (!sr.ok) return null;
     const sd = await sr.json();
-    const list = (sd?.collection || []).filter(t => t.media?.transcodings?.length);
+    // استبعاد أي مقطع Snip / Preview (30 ثانية) نهائياً لضمان تحميل الأغنية كاملة فقط
+    const list = (sd?.collection || []).filter(t =>
+      t.media?.transcodings?.length &&
+      t.policy !== 'SNIP' &&
+      (t.duration || 0) >= 45000 &&
+      t.media.transcodings.some(c => !c.snipped && !String(c.url || '').includes('/preview'))
+    );
     if (!list.length) return null;
 
-    // ترتيب النتائج حسب مطابقة الاسم الفعلي
     const ranked = list
       .map(t => ({ t, score: scoreTrackMatch(query, t.title || '', t.user?.username || '', Math.floor((t.duration || 0) / 1000)) }))
       .sort((a, b) => b.score - a.score);
     if (!ranked[0] || ranked[0].score < 0.45) return null;
     const track = ranked[0].t;
+    const fullTranscodings = track.media.transcodings.filter(c => !c.snipped && !String(c.url || '').includes('/preview'));
 
     const candidates = [
-      ...track.media.transcodings.filter(x => x.format?.protocol === 'progressive' && x.format?.mime_type === 'audio/mpeg'),
-      ...track.media.transcodings.filter(x => x.format?.protocol === 'progressive'),
-      ...track.media.transcodings.filter(x => x.format?.mime_type === 'audio/mpeg'),
-      ...track.media.transcodings.filter(x => (x.format?.mime_type || '').includes('audio/mp4')),
-      ...track.media.transcodings
+      ...fullTranscodings.filter(x => x.format?.protocol === 'progressive' && x.format?.mime_type === 'audio/mpeg'),
+      ...fullTranscodings.filter(x => x.format?.protocol === 'progressive'),
+      ...fullTranscodings.filter(x => x.format?.mime_type === 'audio/mpeg'),
+      ...fullTranscodings.filter(x => (x.format?.mime_type || '').includes('audio/mp4')),
+      ...fullTranscodings
     ];
     const uniqueCandidates = [...new Set(candidates)];
 
@@ -400,29 +480,28 @@ export async function fetchFile(kind, query) {
     ? 'bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio/best'
     : 'best[ext=mp4][filesize<80M]/best[ext=mp4]/best[filesize<80M]/best';
 
-  // بحث حي متقدم للأغاني والمواويل: يوتيوب أولاً مع ترتيب النتائج حسب تطابق الاسم
+  // 1) بحث يوتيوب الحي النقي (بدون yt-dlp) + Piped / Invidious لضمان جلب الأغاني الجديدة كاملة
   if (kind === 'audio' && !isUrl(query) && !query.startsWith('ytsearch') && !query.startsWith('scsearch')) {
-    try {
-      const searchOut = await ytdlp(['--flat-playlist', '--dump-json', '--no-warnings', `ytsearch6:${query}`], 35000);
-      const candidates = String(searchOut || '').split(/\r?\n/).filter(Boolean).map(line => {
-        try { return JSON.parse(line); } catch { return null; }
-      }).filter(v => v?.id && v?.title);
-      if (candidates.length) {
-        candidates.sort((a, b) =>
-          scoreTrackMatch(query, b.title, b.uploader || b.channel || '', b.duration || 180) -
-          scoreTrackMatch(query, a.title, a.uploader || a.channel || '', a.duration || 180)
-        );
-        const best = candidates[0];
-        const bestUrl = best.webpage_url || `https://www.youtube.com/watch?v=${best.id}`;
-        await ytdlp(['-f', fmt, '--no-playlist', '--max-filesize', '90M', '--no-warnings', '-o', path.join(TMP, `${stamp}.%(ext)s`), bestUrl]);
-        const f = fs.readdirSync(TMP).find(x => x.startsWith(stamp));
-        if (f) return await ensureCleanMp3(path.join(TMP, f));
-      }
-    } catch {}
+    const ytResults = await searchYouTubeLive(query);
+    for (const candidate of ytResults.slice(0, 3)) {
+      const piped = await fetchFromPiped(candidate.videoId, 'audio');
+      if (piped?.filePath) return await ensureCleanMp3(piped.filePath);
+      const invByUrl = await fetchFromInvidious(`https://www.youtube.com/watch?v=${candidate.videoId}`, 'audio');
+      if (invByUrl?.filePath) return await ensureCleanMp3(invByUrl.filePath);
+    }
 
-    // احتياطي 1: SoundCloud فقط لو الاسم مطابق فعلاً
+    // 2) احتياطي: SoundCloud الكامل فقط (بدون مقاطع 30 ثانية)
     const scFile = await fetchFromSoundCloudDirect(query);
     if (scFile) return await ensureCleanMp3(scFile);
+  }
+
+  // لو رابط يوتيوب مباشر: جرب Piped / Invidious أولاً
+  const ytUrlMatch = String(query).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([a-zA-Z0-9_-]{11})/);
+  if (ytUrlMatch) {
+    const piped = await fetchFromPiped(ytUrlMatch[1], kind);
+    if (piped?.filePath) return kind === 'audio' ? await ensureCleanMp3(piped.filePath) : piped.filePath;
+    const invDirect = await fetchFromInvidious(query, kind);
+    if (invDirect?.filePath) return kind === 'audio' ? await ensureCleanMp3(invDirect.filePath) : invDirect.filePath;
   }
 
   try {
