@@ -56,6 +56,9 @@ export function subbotMasterMenu(name = 'المطور') {
 │ ▫️ *.فرعي_بث <الرقم|الكل> <الرسالة>* — إذاعة لجروبات الفرعيات
 │ ▫️ *.فرعي_انضمام <الرقم|الكل> <رابط>* — إدخال الفرعي لجروب
 │ ▫️ *.فرعي_بصمة <الفرعي> <الاسم>* — تغيير اسم بروفايل الفرعي
+│ ▫️ *.فرعي_بايو <الفرعي> <النص>* — تغيير بايو (حالة) الفرعي
+│ ▫️ *.فرعي_تصفية_جروبات <الفرعي>* — خروج من جروبات غير المشرف
+│ ▫️ *.فرعي_تجميد_الكل <تشغيل|ايقاف>* — تجميد أو فك كل الفرعيات
 │
 │ ──〔 🛡️ *الحماية والإعدادات* 〕──
 │ ▫️ *.فرعي_تجميد <الرقم|الكل> <تشغيل|ايقاف>* — تجميد مؤقت
@@ -488,6 +491,70 @@ export default [
       db.settings.subBots = {};
       save();
       return reply(`🗑️ تم فصل وحذف جميع البوتات الفرعية (${count} متصل + كافة الجلسات المحفوظة).`);
+    }
+  },
+
+  {
+    name: 'فرعي_بايو',
+    aliases: ['sub_bio', 'بايو_فرعي'],
+    desc: 'تغيير البايو (الحالة) الخاص بأي بوت فرعي متصل',
+    owner: true,
+    async run({ args, reply, react }) {
+      const phone = normPhone(args[0] || '');
+      const bio = args.slice(1).join(' ').trim();
+      if (!phone || !bio) return reply('💡 *الاستخدام:* `.فرعي_بايو <رقم_الفرعي> <النص>`');
+      const bot = activeSubBots.get(phone);
+      if (!bot?.connected || !bot?.sock) return reply(`❌ البوت الفرعي *+${phone}* غير متصل.`);
+      await bot.sock.updateProfileStatus(bio);
+      await react('✅');
+      return reply(`📝 تم تغيير بايو الفرعي *+${phone}* إلى:\n${bio}`);
+    }
+  },
+
+  {
+    name: 'فرعي_تصفية_جروبات',
+    aliases: ['sub_clean_groups'],
+    desc: 'إخراج البوت الفرعي من كل الجروبات التي ليس مشرفاً فيها',
+    owner: true,
+    async run({ args, reply, react }) {
+      const phone = normPhone(args[0] || '');
+      if (!phone) return reply('💡 *الاستخدام:* `.فرعي_تصفية_جروبات <رقم_الفرعي>`');
+      const bot = activeSubBots.get(phone);
+      if (!bot?.connected || !bot?.sock) return reply(`❌ البوت الفرعي *+${phone}* غير متصل.`);
+      await react('🧹');
+      const chats = await bot.sock.groupFetchAllParticipating();
+      const myNums = [bot.sock.user?.id, bot.sock.user?.lid].filter(Boolean).map(numOf);
+      let left = 0;
+      for (const g of Object.values(chats || {})) {
+        const isAdm = (g.participants || []).some(p => {
+          const pn = [p.id, p.phoneNumber].filter(Boolean).map(numOf);
+          return pn.some(n => myNums.includes(n)) && ['admin', 'superadmin'].includes(p.admin);
+        });
+        if (!isAdm) {
+          await bot.sock.groupLeave(g.id).catch(() => {});
+          left++;
+        }
+      }
+      return reply(`🧹 تم إخراج الفرعي *+${phone}* من *${left}* مجموعة ليس مشرفاً فيها.`);
+    }
+  },
+
+  {
+    name: 'فرعي_تجميد_الكل',
+    aliases: ['sub_freeze_all'],
+    desc: 'تجميد أو فك تجميد جميع البوتات الفرعية دفعة واحدة',
+    owner: true,
+    async run({ args, reply, react }) {
+      const act = (args[0] || '').trim().toLowerCase();
+      if (!['تشغيل', 'تجميد', 'ايقاف', 'فك', 'on', 'off'].includes(act)) {
+        return reply('💡 *الاستخدام:* `.فرعي_تجميد_الكل <تشغيل|ايقاف>`');
+      }
+      const freeze = ['تشغيل', 'تجميد', 'on'].includes(act);
+      const phones = [...new Set([...activeSubBots.keys(), ...Object.keys(db.settings.subBots || {})])];
+      db.settings.pausedSubBots = freeze ? phones : [];
+      save();
+      await react(freeze ? '❄️' : '🔥');
+      return reply(freeze ? `❄️ تم تجميد جميع البوتات الفرعية (${phones.length}).` : '🔥 تم فك تجميد جميع البوتات الفرعية.');
     }
   }
 ];

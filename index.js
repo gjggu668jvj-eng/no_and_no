@@ -140,6 +140,7 @@ function persistMainSession() {
     try { fs.writeFileSync(MAIN_CREDS_BACKUP, raw, 'utf8'); } catch {}
   } catch {}
 }
+global.__persistMainSession = persistMainSession;
 
 function clearPersistedMainSession() {
   try {
@@ -746,8 +747,9 @@ async function start() {
 
 const gracefulExit = () => {
   global.__isShuttingDown = true;
+  try { persistMainSession(); saveNow(); } catch {}
   try { global.__activeMainSock?.ws?.close?.(); } catch {}
-  setTimeout(() => process.exit(0), 400);
+  setTimeout(() => process.exit(0), 500);
 };
 process.on('SIGTERM', gracefulExit);
 process.on('SIGINT', gracefulExit);
