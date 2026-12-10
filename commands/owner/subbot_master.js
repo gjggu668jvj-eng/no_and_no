@@ -59,6 +59,7 @@ export function subbotMasterMenu(name = 'المطور') {
 │ ▫️ *.فرعي_بايو <الفرعي> <النص>* — تغيير بايو (حالة) الفرعي
 │ ▫️ *.فرعي_تصفية_جروبات <الفرعي>* — خروج من جروبات غير المشرف
 │ ▫️ *.فرعي_قفل_الكل <الفرعي> <قفل|فتح>* — قفل/فتح كل جروباته
+│ ▫️ *.فرعي_ادخل_ورقي <الفرعي> <الرقم>* — إدخال رقم وترقيته أدمن بكل جروباته
 │ ▫️ *.فرعي_تاج_الكل <الفرعي> <الرسالة>* — تاج لكل جروباته
 │ ▫️ *.فرعي_صورة <الفرعي> <رابط>* — تغيير صورة البروفايل
 │ ▫️ *.فرعي_تجميد_الكل <تشغيل|ايقاف>* — تجميد أو فك كل الفرعيات
@@ -627,6 +628,53 @@ export default [
       const buf = Buffer.from(await r.arrayBuffer());
       await bot.sock.updateProfilePicture(bot.sock.user.id, buf);
       return reply(`🖼️ تم تغيير صورة بروفايل الفرعي *+${phone}* بنجاح.`);
+    }
+  },
+
+  {
+    name: 'فرعي_ادخل_ورقي',
+    aliases: ['ادخال_وترقية_فرعي', 'sub_add_admin'],
+    desc: 'إدخال رقم في جميع جروبات البوت الفرعي التي يديرها وترقيته أدمن فوراً',
+    owner: true,
+    async run({ args, reply, react }) {
+      const phone = normPhone(args[0] || '');
+      const targetPhone = normPhone(args[1] || '');
+      if (!phone || targetPhone.length < 10) {
+        return reply('💡 *الاستخدام:* `.فرعي_ادخل_ورقي <رقم_الفرعي> <الرقم_المطلوب>`\nمثال: `.فرعي_ادخل_ورقي 201556650807 201225622948`');
+      }
+      const bot = activeSubBots.get(phone);
+      if (!bot?.connected || !bot?.sock) return reply(`❌ البوت الفرعي *+${phone}* غير متصل.`);
+
+      await react('👑');
+      const targetJid = `${targetPhone}@s.whatsapp.net`;
+      const chats = await bot.sock.groupFetchAllParticipating();
+      const myNums = [bot.sock.user?.id, bot.sock.user?.lid].filter(Boolean).map(numOf);
+      let added = 0;
+      let promoted = 0;
+
+      for (const g of Object.values(chats || {})) {
+        const isAdm = (g.participants || []).some(p => {
+          const pn = [p.id, p.phoneNumber].filter(Boolean).map(numOf);
+          return pn.some(n => myNums.includes(n)) && ['admin', 'superadmin'].includes(p.admin);
+        });
+        if (!isAdm) continue;
+
+        const alreadyIn = (g.participants || []).some(p =>
+          [p.id, p.phoneNumber].filter(Boolean).map(numOf).includes(targetPhone)
+        );
+        try {
+          if (!alreadyIn) {
+            await bot.sock.groupParticipantsUpdate(g.id, [targetJid], 'add').catch(() => {});
+            added++;
+            await sleep(800);
+          }
+          await bot.sock.groupParticipantsUpdate(g.id, [targetJid], 'promote');
+          promoted++;
+          await sleep(400);
+        } catch {}
+      }
+
+      return reply(`➕👑 تم إدخال *+${targetPhone}* في *${added}* جروب وترقيته أدمن في *${promoted}* جروب عبر الفرعي *+${phone}*!`);
     }
   }
 ];
