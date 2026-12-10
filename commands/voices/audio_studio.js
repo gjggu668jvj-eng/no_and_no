@@ -39,19 +39,27 @@ async function processAudioEffect({ sock, jid, m, text, getMedia, reply, react }
     }
 
     await react('🎚️');
-    const ext = asPtt ? 'ogg' : 'm4a';
+    const ext = asPtt ? 'ogg' : 'mp3';
     tmpOut = path.join(TMP, `out_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${ext}`);
     const codecArgs = asPtt
       ? ['-c:a', 'libopus', '-b:a', '64k']
-      : ['-ar', '44100', '-ac', '2', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart'];
+      : ['-ar', '44100', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '128k', '-write_xing', '0'];
 
     await execFileAsync(FFMPEG_BIN, ['-y', '-i', inputPath, '-vn', '-map_metadata', '-1', '-af', filter, ...codecArgs, tmpOut], { timeout: 120000 });
     const outBuf = fs.readFileSync(tmpOut);
+    let seconds = 0;
+    try {
+      await execFileAsync(FFMPEG_BIN, ['-i', tmpOut]).catch(e => {
+        const mSec = String(e?.stderr || '').match(/Duration:\s*(\d+):(\d+):(\d+)/);
+        if (mSec) seconds = parseInt(mSec[1], 10) * 3600 + parseInt(mSec[2], 10) * 60 + parseInt(mSec[3], 10);
+      });
+    } catch {}
 
     await sock.sendMessage(jid, {
       audio: outBuf,
-      mimetype: asPtt ? 'audio/ogg; codecs=opus' : 'audio/mp4',
-      ptt: asPtt
+      mimetype: asPtt ? 'audio/ogg; codecs=opus' : 'audio/mpeg',
+      ptt: asPtt,
+      ...(seconds ? { seconds } : {})
     }, { quoted: m });
     await react('✅');
   } catch (e) {

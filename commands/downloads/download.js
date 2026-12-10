@@ -118,18 +118,29 @@ function scoreTrackMatch(query, title = '', author = '', durationSec = 180) {
   return score;
 }
 
+async function getAudioDurationSec(filePath) {
+  const runProbe = (bin) => new Promise((resolve) => {
+    execFile(bin, ['-i', filePath], { timeout: 10000, windowsHide: true }, (_err, _out, stderr) => {
+      const m = String(stderr || '').match(/Duration:\s*(\d+):(\d+):(\d+)/);
+      if (m) return resolve(parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseInt(m[3], 10));
+      resolve(0);
+    });
+  });
+  return await runProbe(FFMPEG_BIN);
+}
+
 async function ensureCleanMp3(filePath) {
   if (!filePath || !fs.existsSync(filePath)) return filePath;
-  const outM4a = filePath.replace(/\.[^.]+$/, '') + '_clean.m4a';
+  const outMp3 = filePath.replace(/\.[^.]+$/, '') + '_clean.mp3';
 
   const runConv = (bin) => new Promise((resolve, reject) => {
     execFile(bin, [
       '-y', '-i', filePath,
       '-vn', '-map_metadata', '-1',
       '-ar', '44100', '-ac', '2',
-      '-c:a', 'aac', '-b:a', '128k',
-      '-movflags', '+faststart',
-      outM4a
+      '-c:a', 'libmp3lame', '-b:a', '128k',
+      '-write_xing', '0',
+      outMp3
     ], { timeout: 120000, windowsHide: true }, (err) => {
       if (err) reject(err);
       else resolve();
@@ -142,9 +153,9 @@ async function ensureCleanMp3(filePath) {
     if (FFMPEG_BIN !== 'ffmpeg') await runConv('ffmpeg').catch(() => {});
   }
 
-  if (fs.existsSync(outM4a) && fs.statSync(outM4a).size > 8000) {
+  if (fs.existsSync(outMp3) && fs.statSync(outMp3).size > 8000) {
     try { fs.unlinkSync(filePath); } catch {}
-    return outM4a;
+    return outMp3;
   }
   return filePath;
 }
@@ -533,8 +544,9 @@ async function sendDownloaded(c, kind, query, label) {
     const ext = path.extname(file).slice(1).toLowerCase();
     if (buf.length > MAX) return reply('❌ حجم الملف يتجاوز الحد الأقصى لواتساب (95MB).');
     if (kind === 'audio') {
-      if (ext === 'm4a' || ext === 'mp4') await send({ audio: buf, mimetype: 'audio/mp4', ptt: false });
-      else if (ext === 'mp3') await send({ audio: buf, mimetype: 'audio/mpeg', ptt: false });
+      const seconds = await getAudioDurationSec(file);
+      if (ext === 'mp3') await send({ audio: buf, mimetype: 'audio/mpeg', ptt: false, ...(seconds ? { seconds } : {}) });
+      else if (ext === 'm4a' || ext === 'mp4') await send({ audio: buf, mimetype: 'audio/mp4', ptt: false, ...(seconds ? { seconds } : {}) });
       else await send({ document: buf, mimetype: 'audio/' + ext, fileName: path.basename(file) });
     } else if (buf.length > 60 * 1024 * 1024 || ext !== 'mp4') {
       await send({ document: buf, mimetype: 'video/' + (ext || 'mp4'), fileName: path.basename(file) });
