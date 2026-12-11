@@ -257,10 +257,17 @@ export default [
       const totalToScan = customCount || 1200;
       const len = platform === 'telegram' ? 5 : 3;
       const lettersOnly = args.some(x => ['حروف', 'letters'].includes(String(x).toLowerCase()));
+      const joinedMode = args.some(x => ['متصل', 'joined'].includes(String(x).toLowerCase()));
       const chars = lettersOnly ? 'abcdefghijklmnopqrstuvwxyz' : 'abcdefghijklmnopqrstuvwxyz0123456789';
       const firstChars = 'abcdefghijklmnopqrstuvwxyz';
       const genUser = () => {
-        let out = firstChars[Math.floor(Math.random() * firstChars.length)];
+        const c1 = firstChars[Math.floor(Math.random() * firstChars.length)];
+        if (platform === 'telegram' && !joinedMode) {
+          const c2 = chars[Math.floor(Math.random() * chars.length)];
+          const c3 = chars[Math.floor(Math.random() * chars.length)];
+          return `${c1}_${c2}_${c3}`;
+        }
+        let out = c1;
         for (let i = 1; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
         return out;
       };
@@ -268,10 +275,14 @@ export default [
       const hunt = { stopped: false, checked: 0, total: totalToScan, found: [] };
       global.__activeUsernameHunt = hunt;
 
+      const styleDesc = platform === 'telegram'
+        ? (joinedMode ? 'خماسي متصل مجاني غير مرفوع على Fragment' : 'ثلاثي مفصول بـ _ (مثل @s_5_n) مجاني غير مرفوع على Fragment')
+        : 'ثلاثي مجاني';
+
       await react('🎯');
       await reply(
         `🎯 *بدأ الفحص الهادئ والمستقر على ${pLabel}!*\n` +
-        `🔎 المستهدف: *${totalToScan}* يوزر (${len === 5 ? 'خماسي مجاني غير مرفوع على Fragment' : 'ثلاثي مجاني'})\n` +
+        `🔎 المستهدف: *${totalToScan}* يوزر (${styleDesc})\n` +
         `🐢 السرعة: *هادئة* (دفعات صغيرة لتجنب الحظر)\n` +
         `📩 هيبعتلك أي يوزرات يلاقيها أول بأول، وللإيقاف اكتب: \`.يوزر_ثلاثي ايقاف\``
       );
