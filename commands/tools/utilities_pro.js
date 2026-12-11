@@ -170,10 +170,10 @@ export default [
               return { free: false, reason: `محجوز (${fStatus}) ❌` };
             }
             if (/unavailable/i.test(fStatus)) {
-              return { free: u.length >= 5, reason: u.length >= 5 ? 'متاح مجاناً للتسجيل في تيليجرام ✅' : 'غير مستخدم (أقل من 5 أحرف يحتاج Fragment) ⚠️' };
+              return { free: true, reason: u.length >= 5 ? 'متاح مجاناً للتسجيل ✅' : 'متاح ثلاثي غير مستخدم وغير مرفوع على Fragment ✅' };
             }
           }
-          return { free: u.length >= 5, reason: 'غير مستخدم ✅' };
+          return { free: true, reason: 'غير مستخدم ✅' };
         } catch {
           return { free: false, reason: 'تعذر الفحص' };
         }
@@ -247,7 +247,7 @@ export default [
 
       const customCount = args.map(x => parseInt(x, 10)).find(n => !isNaN(n) && n >= 50 && n <= 5000);
       const totalToScan = customCount || 1200;
-      const len = platform === 'telegram' ? (args.some(x => String(x).trim() === '3') ? 3 : 5) : 3;
+      const len = args.some(x => String(x).trim() === '5') ? 5 : 3;
       const lettersOnly = args.some(x => ['حروف', 'letters'].includes(String(x).toLowerCase()));
       const chars = lettersOnly ? 'abcdefghijklmnopqrstuvwxyz' : 'abcdefghijklmnopqrstuvwxyz0123456789';
       const firstChars = 'abcdefghijklmnopqrstuvwxyz';
