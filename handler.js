@@ -266,8 +266,17 @@ export async function handle(sock, m) {
   const assistantPerms = assistantData?.perms || [];
   if (isOwner || isCoOwner || (isAssistant && assistantPerms.includes('كاملة'))) isAdmin = true;
 
-  const isBanned = (db.settings.banned || []).some(b => sn.includes(numOf(b)) || b === sender || b === numOf(sender));
-  if (!isOwner && !isCoOwner && isBanned) return;
+  const isBanned = (db.settings.banned || []).some(b => {
+    const bn = numOf(b);
+    return sn.includes(bn) || sn.includes(resolvePhone(b)) || b === sender || b === numOf(sender);
+  });
+  if (!isOwner && !isCoOwner && isBanned) {
+    if (isGroup && isBotAdmin) {
+      sock.sendMessage(jid, { delete: m.key }).catch(() => {});
+      sock.groupParticipantsUpdate(jid, [sender], 'remove').catch(() => {});
+    }
+    return;
+  }
   if (isGroup && !isOwner && !isCoOwner && Array.isArray(db.settings?.bannedGroups) && db.settings.bannedGroups.includes(jid)) return;
   if (!isOwner && !isCoOwner && !isAssistant && db.settings.mode === 'private') {
     console.log(`🔒 تم تجاهل أمر من ${sender} لأن البوت في الوضع الخاص.`);

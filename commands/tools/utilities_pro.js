@@ -1,4 +1,6 @@
 import { ask } from '../ai/old_ai.js';
+import { db, save } from '../../lib/db.js';
+import { numOf } from '../../lib/utils.js';
 
 // WMO weather interpretation codes
 const WEATHER_CODES = {
@@ -149,6 +151,25 @@ export default [
         return reply('ℹ️ لا يوجد فحص يوزرات شغال حالياً.');
       }
 
+      if (['سجل', 'السجل', 'history', 'المحفوظة'].includes(a0)) {
+        const list = Array.isArray(db.settings?.foundUsernames) ? db.settings.foundUsernames : [];
+        if (!list.length) {
+          return reply('📭 *سجل اليوزرات المصيدة فارغ حالياً.*\nابدأ الفحص بـ `.يوزر_ثلاثي` وسيتم حفظ كل يوزر متاح تلقائياً هنا.');
+        }
+        const recent = list.slice(-30).reverse();
+        const lines = recent.map((it, i) => `│ ${i + 1}. \`@${it.u}\` (${it.platform})`).join('\n');
+        return reply(
+          `╭━━━〔 💎 *سجل اليوزرات المصيدة (${list.length})* 〕━━━╮\n│\n${lines}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n💡 للمسح اكتب: \`.يوزر_ثلاثي مسح_السجل\``
+        );
+      }
+
+      if (['مسح_السجل', 'clear_history'].includes(a0)) {
+        if (!db.settings) db.settings = {};
+        db.settings.foundUsernames = [];
+        save();
+        return reply('🗑️ *تم مسح سجل اليوزرات المصيدة.*');
+      }
+
       const checkTelegramDetail = async (u) => {
         try {
           const tRes = await fetch(`https://t.me/${u}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(7000) });
@@ -258,11 +279,16 @@ export default [
       const len = platform === 'telegram' ? 5 : 3;
       const lettersOnly = args.some(x => ['حروف', 'letters'].includes(String(x).toLowerCase()));
       const joinedMode = args.some(x => ['متصل', 'joined'].includes(String(x).toLowerCase()));
+      const repeatMode = args.some(x => ['تكرار', 'مميز', 'repeat', 'rare'].includes(String(x).toLowerCase()));
       const chars = lettersOnly ? 'abcdefghijklmnopqrstuvwxyz' : 'abcdefghijklmnopqrstuvwxyz0123456789';
       const firstChars = 'abcdefghijklmnopqrstuvwxyz';
       const genUser = () => {
         const c1 = firstChars[Math.floor(Math.random() * firstChars.length)];
         if (platform === 'telegram' && !joinedMode) {
+          if (repeatMode) {
+            const c2 = chars[Math.floor(Math.random() * chars.length)];
+            return Math.random() < 0.65 ? `${c1}_${c2}_${c1}` : `${c1}_${c1}_${c2}`;
+          }
           const c2 = chars[Math.floor(Math.random() * chars.length)];
           const c3 = chars[Math.floor(Math.random() * chars.length)];
           return `${c1}_${c2}_${c3}`;
@@ -276,7 +302,9 @@ export default [
       global.__activeUsernameHunt = hunt;
 
       const styleDesc = platform === 'telegram'
-        ? (joinedMode ? 'خماسي متصل مجاني غير مرفوع على Fragment' : 'ثلاثي مفصول بـ _ (مثل @s_5_n) مجاني غير مرفوع على Fragment')
+        ? (joinedMode
+          ? 'خماسي متصل مجاني غير مرفوع على Fragment'
+          : (repeatMode ? 'نمط تكرار نادر (@a_5_a / @a_a_5) غير مرفوع على Fragment' : 'ثلاثي مفصول بـ _ (مثل @s_5_n) مجاني غير مرفوع على Fragment'))
         : 'ثلاثي مجاني';
 
       await react('🎯');
@@ -309,6 +337,13 @@ export default [
               if (r.free && !hunt.found.includes(r.u)) {
                 hunt.found.push(r.u);
                 unsentBatch.push(r.u);
+                if (!db.settings) db.settings = {};
+                if (!Array.isArray(db.settings.foundUsernames)) db.settings.foundUsernames = [];
+                if (!db.settings.foundUsernames.some(x => x.u === r.u && x.platform === platform)) {
+                  db.settings.foundUsernames.push({ u: r.u, platform, at: Date.now() });
+                  if (db.settings.foundUsernames.length > 100) db.settings.foundUsernames = db.settings.foundUsernames.slice(-100);
+                  save();
+                }
               }
             }
             if (unsentBatch.length >= 5) {
@@ -373,6 +408,112 @@ export default [
         if (nums.length > 1) await new Promise(r => setTimeout(r, 900));
       }
       return reply(`╭━━━〔 📱 *فحص أرقام واتساب الآمن* 〕━━━╮\n│\n${lines.join('\n')}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━╯`);
+    }
+  },
+
+  // 10. القائمة السوداء العامة والطرد الفوري للمخربين (للمطور فقط)
+  {
+    name: 'بلاك_ليست',
+    aliases: ['قائمة_سوداء', 'مخرب', 'blacklist'],
+    category: 'tools',
+    owner: true,
+    desc: 'إدارة القائمة السوداء العامة (طرد تلقائي + حذف رسائل من كل الجروبات) — للمطور فقط',
+    usage: ['.بلاك_ليست 201012345678', '.بلاك_ليست طرد 201012345678', '.بلاك_ليست حذف 201012345678', '.بلاك_ليست عرض'],
+    async run({ sock, m, args, reply, react }) {
+      if (!db.settings) db.settings = {};
+      if (!Array.isArray(db.settings.banned)) db.settings.banned = [];
+      const sub = (args[0] || '').trim().toLowerCase();
+
+      const extractTarget = () => {
+        const quoted = m.message?.extendedTextMessage?.contextInfo?.participant;
+        const mentioned = m.message?.extendedTextMessage?.contextInfo?.mentionedJid?.[0];
+        const raw = args.slice(['طرد', 'kick', 'حذف', 'ازالة', 'فك', 'remove', 'del'].includes(sub) ? 1 : 0).join('') || quoted || mentioned || '';
+        let p = numOf(raw).replace(/\D/g, '');
+        if (p.startsWith('01') && p.length === 11) p = '2' + p;
+        return p;
+      };
+
+      if (!sub || ['عرض', 'list', 'القائمة'].includes(sub)) {
+        if (!db.settings.banned.length) {
+          return reply('🟢 *القائمة السوداء العامة فارغة حالياً.*\nلإضافة مخرب: `.بلاك_ليست 201012345678` أو `.بلاك_ليست طرد <الرقم>`');
+        }
+        const rows = db.settings.banned.map((n, i) => `│ ${i + 1}. \`+${numOf(n)}\``).join('\n');
+        return reply(`╭━━━〔 🚫 *القائمة السوداء العامة (${db.settings.banned.length})* 〕━━━╮\n│\n${rows}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
+      }
+
+      if (['حذف', 'ازالة', 'فك', 'remove', 'del'].includes(sub)) {
+        const target = extractTarget();
+        if (!target) return reply('💡 اكتب الرقم المراد رفعه من القائمة السوداء، مثال: `.بلاك_ليست حذف 201012345678`');
+        const before = db.settings.banned.length;
+        db.settings.banned = db.settings.banned.filter(b => numOf(b) !== target);
+        save();
+        if (db.settings.banned.length === before) return reply(`ℹ️ الرقم \`+${target}\` غير موجود في القائمة السوداء.`);
+        return reply(`✅ تم رفع \`+${target}\` من القائمة السوداء العامة.`);
+      }
+
+      const target = extractTarget();
+      if (!target || target.length < 7) {
+        return reply('💡 اكتب الرقم أو اعمل ريبلاي على رسالة المخرب:\n`.بلاك_ليست 201012345678`\n`.بلاك_ليست طرد 201012345678` (طرد فوري من كل الجروبات)');
+      }
+
+      if (!db.settings.banned.some(b => numOf(b) === target)) {
+        db.settings.banned.push(target);
+        save();
+      }
+
+      await react('🚫');
+      if (['طرد', 'kick'].includes(sub)) {
+        let kickedCount = 0;
+        try {
+          const groups = await sock.groupFetchAllParticipating();
+          const targetJid = `${target}@s.whatsapp.net`;
+          for (const [gId, meta] of Object.entries(groups || {})) {
+            const hasTarget = meta.participants?.some(pt => numOf(pt.id) === target || numOf(pt.phoneNumber || '') === target);
+            if (hasTarget) {
+              await sock.groupParticipantsUpdate(gId, [targetJid], 'remove').then(() => { kickedCount++; }).catch(() => {});
+            }
+          }
+        } catch {}
+        return reply(`🚫 *تم إدراج \`+${target}\` في القائمة السوداء العامة!*\n🧹 تم طرده فوراً من *${kickedCount}* جروب، وأي جروب يدخله مستقبلاً سيتم طرده وحذف رسائله تلقائياً.`);
+      }
+
+      return reply(`🚫 *تم إدراج \`+${target}\` في القائمة السوداء العامة.*\nسيتم حذف رسائله وطرده تلقائياً من أي جروب يظهر فيه.`);
+    }
+  },
+
+  // 11. نبض النظام وتقرير الصحة الفوري (للمطور فقط)
+  {
+    name: 'نبض_النظام',
+    aliases: ['حالة_السيرفر', 'pulse', 'health'],
+    category: 'tools',
+    owner: true,
+    desc: 'تقرير فوري عن صحة البوت، الفرعيات، الذاكرة، والقائمة السوداء — للمطور فقط',
+    usage: ['.نبض_النظام'],
+    async run({ reply, react }) {
+      await react('📡');
+      const upSec = Math.floor(process.uptime());
+      const hrs = Math.floor(upSec / 3600);
+      const mins = Math.floor((upSec % 3600) / 60);
+      const ramMb = Math.round(process.memoryUsage().rss / 1024 / 1024);
+      const subCount = Object.keys(db.settings?.subBots || {}).length;
+      const bannedCount = (db.settings?.banned || []).length;
+      const savedUsers = (db.settings?.foundUsernames || []).length;
+      const huntState = global.__activeUsernameHunt && !global.__activeUsernameHunt.stopped
+        ? `شغال (${global.__activeUsernameHunt.checked}/${global.__activeUsernameHunt.total})`
+        : 'متوقف';
+
+      return reply(
+`╭━━━〔 📡 *نبض النظام المباشر — NO & NO* 〕━━━╮
+│
+│ ⏱️ *وقت التشغيل:* ${hrs} ساعة و ${mins} دقيقة
+│ 🧠 *استهلاك الذاكرة (RAM):* ${ramMb} MB
+│ 🤖 *البوتات الفرعية المسجلة:* ${subCount}
+│ 🚫 *القائمة السوداء العامة:* ${bannedCount} رقم
+│ 🎯 *فحص اليوزرات:* ${huntState}
+│ 💎 *سجل اليوزرات المصيدة:* ${savedUsers} يوزر
+│
+╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`
+      );
     }
   }
 ];
