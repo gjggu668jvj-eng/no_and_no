@@ -62,19 +62,25 @@ console.error = function (...args) {
 };
 
 const originalConsoleLog = console.log;
-console.log = function (...args) {
+const isSignalNoise = (args) => {
   const fullText = args.map(a => String(a?.stack || a?.message || a || '')).join(' ');
-  if (
+  return (
     fullText.includes('Closing open session') ||
     fullText.includes('Closing session:') ||
     fullText.includes('SessionEntry') ||
     fullText.includes('incoming prekey bundle') ||
     fullText.includes('_chains:') ||
     fullText.includes('ephemeralKeyPair:')
-  ) {
-    return; // كتم تفريغ الجلسات المشفرة لتبقى الشاشة نظيفة ومنظمة
-  }
+  );
+};
+console.log = function (...args) {
+  if (isSignalNoise(args)) return;
   originalConsoleLog.apply(console, args);
+};
+const originalConsoleInfo = console.info;
+console.info = function (...args) {
+  if (isSignalNoise(args)) return;
+  originalConsoleInfo.apply(console, args);
 };
 
 // دالة لتنظيف الملفات التالفة فقط في الجلسة إن وجدت دون حذف جلسات التشفير النشطة
