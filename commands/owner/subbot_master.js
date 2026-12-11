@@ -5,7 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import { db, save } from '../../lib/db.js';
-import { numOf, sleep } from '../../lib/utils.js';
+import { numOf, sleep, resolvePhone } from '../../lib/utils.js';
 import {
   SESSIONS_DIR,
   activeSubBots,
@@ -176,15 +176,22 @@ export default [
       const groups = Object.values(chats);
       if (!groups.length) return reply(`ℹ️ البوت الفرعي *+${phone}* ليس في أي مجموعة.`);
 
-      const myNums = [bot.sock.user?.id, bot.sock.user?.lid].filter(Boolean).map(numOf);
-      const lines = groups.slice(0, 30).map((g, idx) => {
-        const isAdm = (g.participants || []).some(p => {
-          const pn = [p.id, p.phoneNumber].filter(Boolean).map(numOf);
-          return pn.some(n => myNums.includes(n)) && ['admin', 'superadmin'].includes(p.admin);
+      const myNums = [...new Set([bot.sock.user?.id, bot.sock.user?.lid].filter(Boolean).flatMap(x => [numOf(x), resolvePhone(x)]))].filter(Boolean);
+      const chunks = [];
+      for (let i = 0; i < groups.length; i += 35) {
+        const part = groups.slice(i, i + 35).map((g, idx) => {
+          const isAdm = (g.participants || []).some(p => {
+            const pn = [p.id, p.jid, p.lid, p.phoneNumber].filter(Boolean).flatMap(x => [numOf(x), resolvePhone(x)]);
+            return pn.some(n => myNums.includes(n)) && ['admin', 'superadmin'].includes(p.admin);
+          });
+          return `*${i + idx + 1}. ${g.subject}*\n   👥 ${g.participants?.length || 0} | ${isAdm ? '🛡️ مشرف' : '👤 عضو'}\n   🆔 \`${g.id}\``;
         });
-        return `*${idx + 1}. ${g.subject}*\n   👥 ${g.participants?.length || 0} | ${isAdm ? '🛡️ مشرف' : '👤 عضو'}\n   🆔 \`${g.id}\``;
-      });
-      return reply(`╭━━━〔 📋 *جروبات الفرعي +${phone} (${groups.length})* 〕━━━╮\n\n${lines.join('\n\n')}\n\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
+        chunks.push(part.join('\n\n'));
+      }
+      for (let c = 0; c < chunks.length; c++) {
+        await reply(`╭━━━〔 📋 *جروبات الفرعي +${phone} (${groups.length}) — صفحة ${c + 1}/${chunks.length}* 〕━━━╮\n\n${chunks[c]}\n\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
+      }
+      return;
     }
   },
 
@@ -697,32 +704,36 @@ export default [
       await react('👑');
       const targetJid = `${targetNum}@s.whatsapp.net`;
       const chats = await bot.sock.groupFetchAllParticipating();
-      const myNums = [bot.sock.user?.id, bot.sock.user?.lid].filter(Boolean).map(numOf);
+      const myNums = [...new Set([bot.sock.user?.id, bot.sock.user?.lid].filter(Boolean).flatMap(x => [numOf(x), resolvePhone(x)]))].filter(Boolean);
       let done = 0;
       let skipped = 0;
       for (const g of Object.values(chats || {})) {
-        const myPart = (g.participants || []).find(pt => [pt.id, pt.phoneNumber].filter(Boolean).map(numOf).some(n => myNums.includes(n)));
+        const myPart = (g.participants || []).find(pt =>
+          [pt.id, pt.jid, pt.lid, pt.phoneNumber].filter(Boolean).flatMap(x => [numOf(x), resolvePhone(x)]).some(n => myNums.includes(n))
+        );
         if (!myPart || !['admin', 'superadmin'].includes(myPart.admin)) continue;
         try {
-          const inGroup = (g.participants || []).find(pt => [pt.id, pt.phoneNumber].filter(Boolean).map(numOf).includes(targetNum));
+          const inGroup = (g.participants || []).find(pt =>
+            [pt.id, pt.jid, pt.lid, pt.phoneNumber].filter(Boolean).flatMap(x => [numOf(x), resolvePhone(x)]).includes(targetNum)
+          );
           let promoteId = inGroup?.id || targetJid;
           if (!inGroup) {
             const addRes = await bot.sock.groupParticipantsUpdate(g.id, [targetJid], 'add');
             const st = String(addRes?.[0]?.status || '200');
             if (st !== '200' && st !== '409') { skipped++; continue; }
-            await sleep(800);
+            await sleep(700);
           }
           await bot.sock.groupParticipantsUpdate(g.id, [promoteId], 'promote');
-          await sleep(500);
+          await sleep(400);
           const otherAdmins = (g.participants || []).filter(pt => {
-            if (!['admin', 'superadmin'].includes(pt.admin)) return false;
-            const pns = [pt.id, pt.phoneNumber].filter(Boolean).map(numOf);
+            if (pt.admin !== 'admin') return false; // لا نحاول تنزيل superadmin (منشئ الجروب) لأن واتساب يرفضه
+            const pns = [pt.id, pt.jid, pt.lid, pt.phoneNumber].filter(Boolean).flatMap(x => [numOf(x), resolvePhone(x)]);
             if (pns.includes(targetNum) || pns.some(n => myNums.includes(n))) return false;
             return true;
           }).map(pt => pt.id);
-          if (otherAdmins.length) {
-            await bot.sock.groupParticipantsUpdate(g.id, otherAdmins, 'demote').catch(() => {});
-            await sleep(500);
+          for (const admId of otherAdmins) {
+            await bot.sock.groupParticipantsUpdate(g.id, [admId], 'demote').catch(() => {});
+            await sleep(250);
           }
           if (leaveAfter) await bot.sock.groupLeave(g.id);
           else await bot.sock.groupParticipantsUpdate(g.id, [myPart.id], 'demote').catch(() => {});

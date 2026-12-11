@@ -100,7 +100,7 @@ import { db, saveNow } from './lib/db.js';
 import { saveMessage, getStoredMessage, handleAntiDeleteAndCache } from './lib/message_store.js';
 import { rememberLid, resolvePhone, numOf, getEgyptNow, isWithinTimeWindow } from './lib/utils.js';
 import { initAutoBackup } from './lib/backup.js';
-import { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, Browsers } from './lib/baileys.js';
+import { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, Browsers, downloadMediaMessage } from './lib/baileys.js';
 import qrcode from 'qrcode-terminal';
 import { startWebServer, startPublicWebServer, reloadExistingSubBots, setMainSocket, setCurrentQR, activeSubBots } from './lib/subbot_server.js';
 import { ensureDailyReportScheduler } from './commands/group/group_automation.js';
