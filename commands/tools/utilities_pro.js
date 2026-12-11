@@ -141,19 +141,41 @@ export default [
       const a0 = (args[0] || '').trim().toLowerCase();
       const a1 = (args[1] || '').trim().replace(/^@/, '');
 
+      const checkTelegramDetail = async (u) => {
+        try {
+          const [tRes, fRes] = await Promise.all([
+            fetch(`https://t.me/${u}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6000) }),
+            fetch(`https://fragment.com/username/${u}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6000) }).catch(() => null)
+          ]);
+          if (!tRes.ok) return { free: false, reason: 'خطأ اتصال' };
+          const html = await tRes.text();
+          if (html.includes('tgme_page_title') || html.includes('tgme_page_extra')) {
+            return { free: false, reason: 'مستخدم بالفعل ❌' };
+          }
+          if (fRes && fRes.ok) {
+            const fHtml = await fRes.text();
+            const fStatus = (fHtml.match(/tm-status-[a-z-]+[^>]*>([^<]+)</i)?.[1] || '').trim();
+            if (/for sale|available|auction/i.test(fStatus)) {
+              return { free: false, reason: `مرفوع على Fragment (${fStatus}) 💰` };
+            }
+            if (/sold|taken/i.test(fStatus)) {
+              return { free: false, reason: `محجوز (${fStatus}) ❌` };
+            }
+            if (/unavailable/i.test(fStatus)) {
+              return { free: u.length >= 5, reason: u.length >= 5 ? 'متاح مجاناً للتسجيل في تيليجرام ✅' : 'غير مستخدم (أقل من 5 أحرف يحتاج Fragment) ⚠️' };
+            }
+          }
+          return { free: u.length >= 5, reason: 'غير مستخدم ✅' };
+        } catch {
+          return { free: false, reason: 'تعذر الفحص' };
+        }
+      };
+
       const checkOne = async (platform, u) => {
         try {
           if (platform === 'telegram') {
-            const r = await fetch(`https://t.me/${u}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6000) });
-            if (!r.ok) return false;
-            const html = await r.text();
-            if (html.includes('tgme_page_title') || html.includes('tgme_page_extra')) return false;
-            const frag = await fetch(`https://fragment.com/username/${u}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6000) }).catch(() => null);
-            if (frag && frag.ok) {
-              const fHtml = await frag.text();
-              if (/On auction|Sold|Taken|Unavailable/i.test(fHtml) && !/Available/i.test(fHtml)) return false;
-            }
-            return true;
+            const res = await checkTelegramDetail(u);
+            return res.free;
           }
           if (platform === 'github') {
             const r = await fetch(`https://github.com/${u}`, { method: 'HEAD', signal: AbortSignal.timeout(5000) });
@@ -178,18 +200,18 @@ export default [
       if (['واتس', 'واتساب', 'wa', 'whatsapp'].includes(a0)) {
         return reply(
           `ℹ️ *تنبيه مهم بخصوص يوزرات الواتساب:*\n` +
-          `واتساب لا يتيح حتى الآن واجهة عامة لفحص توفر اليوزرات الثلاثية (` + '`@username`' + `) من الخارج، لأن ميزة اليوزرات لا تزال قيد الإطلاق التدريجي داخل التطبيق نفسه.\n\n` +
-          `💡 يمكنك استخدام الأمر للبحث الفعلي في **تيليجرام** الآن:\n` +
-          `▫️ \`.يوزر_ثلاثي\` (ثلاثي Fragment)\n` +
-          `▫️ \`.يوزر_ثلاثي تيلي 5\` (خماسي مجاني متاح للتسجيل فوراً!)`
+          `واتساب لا يتيح حتى الآن أي واجهة عامة لفحص توفر اليوزرات (` + '`@username`' + `) من الخارج لأن الحسابات ما زالت مرتبطة بأرقام الهواتف وميزة اليوزرات قيد الإطلاق التدريجي داخل التطبيق فقط.\n\n` +
+          `💡 أما في **تيليجرام** فالأمر يفحص حياً الآن ويستبعد اليوزرات المرفوعة على Fragment:\n` +
+          `▫️ \`.يوزر_ثلاثي\` (يوزرات خماسية مجانية متاحة فوراً في تيليجرام)\n` +
+          `▫️ \`.يوزر_ثلاثي فحص abc\` (فحص أي يوزر ثلاثي أو خماسي بدقة)`
         );
       }
 
       // فحص يوزر محدد على كل المنصات
       if (['فحص', 'check'].includes(a0) && a1) {
         await react('🔎');
-        const [tg, tt, gh, rb] = await Promise.all([
-          checkOne('telegram', a1),
+        const [tgInfo, tt, gh, rb] = await Promise.all([
+          checkTelegramDetail(a1),
           checkOne('tiktok', a1),
           checkOne('github', a1),
           checkOne('roblox', a1)
@@ -197,7 +219,7 @@ export default [
         return reply(
 `╭━━━〔 🔎 *فحص اليوزر: @${a1}* 〕━━━╮
 │
-│ ✈️ *Telegram:* ${tg ? 'غير مستخدم / متاح مبدئياً ✅' : 'محجوز أو مزاد ❌'}
+│ ✈️ *Telegram:* ${tgInfo.reason}
 │ 🎵 *TikTok:* ${tt ? 'متاح وفاضي ✅' : 'محجوز ❌'}
 │ 🐙 *GitHub:* ${gh ? 'متاح وفاضي ✅' : 'محجوز ❌'}
 │ 🎮 *Roblox:* ${rb ? 'متاح وفاضي ✅' : 'محجوز ❌'}
@@ -212,7 +234,8 @@ export default [
       else if (['روبلوكس', 'roblox', 'rb'].includes(a0)) { platform = 'roblox'; pLabel = 'Roblox 🎮'; }
       else if (['جيتهب', 'جيت', 'github', 'gh'].includes(a0)) { platform = 'github'; pLabel = 'GitHub 🐙'; }
 
-      const len = args.some(x => String(x).trim() === '5') ? 5 : 3;
+      // تيليجرام المجاني بدون Fragment يشترط 5 أحرف فأكثر
+      const len = platform === 'telegram' ? (args.some(x => String(x).trim() === '3') ? 3 : 5) : 3;
       const lettersOnly = args.some(x => ['حروف', 'letters'].includes(String(x).toLowerCase()));
       const chars = lettersOnly ? 'abcdefghijklmnopqrstuvwxyz' : 'abcdefghijklmnopqrstuvwxyz0123456789';
       const firstChars = 'abcdefghijklmnopqrstuvwxyz';
@@ -223,7 +246,7 @@ export default [
       };
 
       await react('🎯');
-      await reply(`🎯 *جاري البحث الحي عن يوزرات (${len === 5 ? 'خماسية مجانية' : 'ثلاثية'}) على ${pLabel}...* ⏳`);
+      await reply(`🎯 *جاري البحث الحي عن يوزرات (${len === 5 ? 'خماسية مجانية غير مرفوعة على Fragment' : 'ثلاثية'}) على ${pLabel}...* ⏳`);
 
       const tested = new Set();
       const available = [];
