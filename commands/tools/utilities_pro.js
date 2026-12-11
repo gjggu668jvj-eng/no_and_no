@@ -127,5 +127,131 @@ export default [
         reply('⚠️ تعذر توليد الكود، حاول مرة أخرى.');
       }
     }
+  },
+
+  // 8. صياد اليوزرات الثلاثية المتاحة (3-Character Username Hunter)
+  {
+    name: 'يوزر_ثلاثي',
+    aliases: ['يوزرات_ثلاثية', 'ثلاثي', 'صيد_يوزر', 'فحص_يوزر', 'user3'],
+    category: 'tools',
+    desc: 'البحث الحي عن يوزرات ثلاثية متاحة وفاضية (تيليجرام، تيك توك، جيتهب، روبلوكس) أو فحص يوزر محدد',
+    usage: ['.يوزر_ثلاثي', '.يوزر_ثلاثي جيتهب', '.يوزر_ثلاثي تيلي', '.يوزر_ثلاثي تيك', '.يوزر_ثلاثي روبلوكس', '.يوزر_ثلاثي فحص x9q'],
+    async run({ args, reply, react }) {
+      const a0 = (args[0] || '').trim().toLowerCase();
+      const a1 = (args[1] || '').trim().replace(/^@/, '');
+
+      const checkOne = async (platform, u) => {
+        try {
+          if (platform === 'github') {
+            const r = await fetch(`https://github.com/${u}`, { method: 'HEAD', signal: AbortSignal.timeout(5000) });
+            return r.status === 404;
+          }
+          if (platform === 'roblox') {
+            const r = await fetch(`https://auth.roblox.com/v1/usernames/validate?username=${encodeURIComponent(u)}&birthday=2000-01-01`, { signal: AbortSignal.timeout(5000) });
+            if (!r.ok) return false;
+            const d = await r.json();
+            return d?.code === 0;
+          }
+          if (platform === 'telegram') {
+            const r = await fetch(`https://t.me/${u}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6000) });
+            if (!r.ok) return false;
+            const html = await r.text();
+            if (html.includes('tgme_page_title') || html.includes('tgme_page_extra')) return false;
+            const frag = await fetch(`https://fragment.com/username/${u}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6000) }).catch(() => null);
+            if (frag && frag.ok) {
+              const fHtml = await frag.text();
+              if (/On auction|Sold|Taken|Unavailable/i.test(fHtml) && !/Available/i.test(fHtml)) return false;
+            }
+            return true;
+          }
+          if (platform === 'tiktok') {
+            const r = await fetch(`https://www.tiktok.com/@${u}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6000) });
+            if (r.status === 404) return true;
+            const html = await r.text();
+            return html.includes('"statusCode":10221') || html.includes("Couldn't find this account");
+          }
+        } catch {}
+        return false;
+      };
+
+      // فحص يوزر محدد على كل المنصات
+      if (['فحص', 'check'].includes(a0) && a1) {
+        await react('🔎');
+        const [gh, tg, tt, rb] = await Promise.all([
+          checkOne('github', a1),
+          checkOne('telegram', a1),
+          checkOne('tiktok', a1),
+          checkOne('roblox', a1)
+        ]);
+        return reply(
+`╭━━━〔 🔎 *فحص اليوزر: @${a1}* 〕━━━╮
+│
+│ 🐙 *GitHub:* ${gh ? 'متاح وفاضي ✅' : 'محجوز ❌'}
+│ ✈️ *Telegram:* ${tg ? 'غير مستخدم / متاح مبدئياً ✅' : 'محجوز أو مزاد ❌'}
+│ 🎵 *TikTok:* ${tt ? 'متاح وفاضي ✅' : 'محجوز ❌'}
+│ 🎮 *Roblox:* ${rb ? 'متاح وفاضي ✅' : 'محجوز ❌'}
+│
+╰━━━━━━━━━━━━━━━━━━━━━━━━━╯`
+        );
+      }
+
+      let platform = 'github';
+      let pLabel = 'GitHub 🐙';
+      if (['تيلي', 'تليجرام', 'tg', 'telegram'].includes(a0)) { platform = 'telegram'; pLabel = 'Telegram ✈️'; }
+      else if (['تيك', 'تيكتوك', 'tiktok', 'tt'].includes(a0)) { platform = 'tiktok'; pLabel = 'TikTok 🎵'; }
+      else if (['روبلوكس', 'roblox', 'rb'].includes(a0)) { platform = 'roblox'; pLabel = 'Roblox 🎮'; }
+      else if (['جيتهب', 'جيت', 'github', 'gh'].includes(a0)) { platform = 'github'; pLabel = 'GitHub 🐙'; }
+
+      const lettersOnly = args.some(x => ['حروف', 'letters'].includes(String(x).toLowerCase()));
+      const chars = lettersOnly ? 'abcdefghijklmnopqrstuvwxyz' : 'abcdefghijklmnopqrstuvwxyz0123456789';
+      const firstChars = 'abcdefghijklmnopqrstuvwxyz';
+      const gen3 = () => {
+        if (platform === 'telegram') {
+          // تيليجرام يشترط 5 أحرف لليوزر العادي، والـ 3/4 أحرف تكون عبر Fragment فقط، فنجرب 3 أحرف للمراجعة
+          return firstChars[Math.floor(Math.random() * firstChars.length)] +
+            chars[Math.floor(Math.random() * chars.length)] +
+            chars[Math.floor(Math.random() * chars.length)];
+        }
+        return firstChars[Math.floor(Math.random() * firstChars.length)] +
+          chars[Math.floor(Math.random() * chars.length)] +
+          chars[Math.floor(Math.random() * chars.length)];
+      };
+
+      await react('🎯');
+      await reply(`🎯 *جاري البحث الحي عن يوزرات ثلاثية فاضية على (${pLabel})...* ⏳`);
+
+      const tested = new Set();
+      const available = [];
+      for (let round = 0; round < 3 && available.length < 6; round++) {
+        const batch = [];
+        while (batch.length < 15) {
+          const u = gen3();
+          if (!tested.has(u)) { tested.add(u); batch.push(u); }
+        }
+        const results = await Promise.all(batch.map(async u => ({ u, ok: await checkOne(platform, u) })));
+        for (const r of results) {
+          if (r.ok && !available.includes(r.u)) available.push(r.u);
+        }
+      }
+
+      if (!available.length) {
+        return reply(
+          `😕 لم أجد يوزرات ثلاثية فاضية في هذه المحاولة على *${pLabel}* (تم فحص ${tested.size} يوزر).\n` +
+          `💡 جرب مرة أخرى أو جرب منصة أخرى:\n` +
+          `▫️ \`.يوزر_ثلاثي جيتهب\`\n▫️ \`.يوزر_ثلاثي روبلوكس\`\n▫️ \`.يوزر_ثلاثي تيك\`\n▫️ \`.يوزر_ثلاثي فحص x9q\``
+        );
+      }
+
+      const list = available.slice(0, 10).map((u, i) => `│ ${i + 1}. \`${u}\` ✅`).join('\n');
+      return reply(
+`╭━━━〔 🎯 *يوزرات ثلاثية متاحة (${pLabel})* 〕━━━╮
+│
+${list}
+│
+│ 🔎 تم فحص *${tested.size}* يوزر ثلاثي عشوائي.
+│ 💡 للفحص على كل المنصات: \`.يوزر_ثلاثي فحص ${available[0]}\`
+╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`
+      );
+    }
   }
 ];
