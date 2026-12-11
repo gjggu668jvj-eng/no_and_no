@@ -245,9 +245,17 @@ export default [
       else if (['روبلوكس', 'roblox', 'rb'].includes(a0)) { platform = 'roblox'; pLabel = 'Roblox 🎮'; }
       else if (['جيتهب', 'جيت', 'github', 'gh'].includes(a0)) { platform = 'github'; pLabel = 'GitHub 🐙'; }
 
+      if (platform === 'telegram' && args.some(x => String(x).trim() === '3')) {
+        return reply(
+          `ℹ️ *معلومة مؤكدة:* كل يوزرات تيليجرام الـ 3 أحرف (و4 أحرف) محجوزة لمنصة *Fragment* بالفلوس ولا توجد أي يوزرات ثلاثية مجانية على تيليجرام.\n` +
+          `✅ للتسجيل المجاني في تيليجرام اكتب \`.يوزر_ثلاثي\` (يبحث في 5 أحرف غير مرفوعة على Fragment)،\n` +
+          `✅ وللثلاثي الحقيقي اكتب: \`.يوزر_ثلاثي جيتهب\` أو \`.يوزر_ثلاثي روبلوكس\``
+        );
+      }
+
       const customCount = args.map(x => parseInt(x, 10)).find(n => !isNaN(n) && n >= 50 && n <= 5000);
       const totalToScan = customCount || 1200;
-      const len = args.some(x => String(x).trim() === '5') ? 5 : 3;
+      const len = platform === 'telegram' ? 5 : 3;
       const lettersOnly = args.some(x => ['حروف', 'letters'].includes(String(x).toLowerCase()));
       const chars = lettersOnly ? 'abcdefghijklmnopqrstuvwxyz' : 'abcdefghijklmnopqrstuvwxyz0123456789';
       const firstChars = 'abcdefghijklmnopqrstuvwxyz';
@@ -263,7 +271,7 @@ export default [
       await react('🎯');
       await reply(
         `🎯 *بدأ الفحص الهادئ والمستقر على ${pLabel}!*\n` +
-        `🔎 المستهدف: *${totalToScan}* يوزر (${len === 5 ? 'خماسي مجاني غير مرفوع على Fragment' : 'ثلاثي'})\n` +
+        `🔎 المستهدف: *${totalToScan}* يوزر (${len === 5 ? 'خماسي مجاني غير مرفوع على Fragment' : 'ثلاثي مجاني'})\n` +
         `🐢 السرعة: *هادئة* (دفعات صغيرة لتجنب الحظر)\n` +
         `📩 هيبعتلك أي يوزرات يلاقيها أول بأول، وللإيقاف اكتب: \`.يوزر_ثلاثي ايقاف\``
       );
@@ -271,6 +279,7 @@ export default [
       (async () => {
         const tested = new Set();
         let unsentBatch = [];
+        let lastProgressAt = 0;
         try {
           while (!hunt.stopped && hunt.checked < totalToScan && hunt.found.length < 25) {
             const batch = [];
@@ -295,6 +304,9 @@ export default [
               const list = unsentBatch.map((u, i) => `│ ${i + 1}. \`@${u}\` ✅`).join('\n');
               unsentBatch = [];
               await reply(`🎯 *دفعة يوزرات متاحة الآن (${pLabel}) [${hunt.checked}/${totalToScan}]:*\n\n${list}`);
+            } else if (hunt.checked - lastProgressAt >= 200 && hunt.checked < totalToScan) {
+              lastProgressAt = hunt.checked;
+              await reply(`⏳ *تقدم الفحص (${pLabel}):* تم فحص *${hunt.checked} / ${totalToScan}* | متاح حتى الآن: *${hunt.found.length}*`);
             }
             await new Promise(r => setTimeout(r, hitRateLimit ? 3500 : 850));
           }
@@ -313,6 +325,43 @@ export default [
         }
       })();
       return;
+    }
+  },
+
+  // 9. فحص أرقام واتساب المميزة بأمان (للمطور فقط)
+  {
+    name: 'رقم_واتس',
+    aliases: ['فحص_رقم', 'صيد_رقم', 'checknum'],
+    category: 'tools',
+    owner: true,
+    desc: 'فحص هل رقم واتساب (أو مجموعة أرقام مميزة بحد أقصى 15) مسجل على واتساب أم لا بأمان',
+    usage: ['.رقم_واتس 201012345678', '.رقم_واتس 201012345678 201112223334'],
+    async run({ sock, args, reply, react }) {
+      const nums = args
+        .map(a => {
+          let p = String(a).replace(/\D/g, '');
+          if (p.startsWith('01') && p.length === 11) p = '2' + p;
+          return p;
+        })
+        .filter(p => p.length >= 10 && p.length <= 15)
+        .slice(0, 15);
+
+      if (!nums.length) {
+        return reply('💡 *الاستخدام (بحد أقصى 15 رقم لحماية البوت من الحظر):*\n`.رقم_واتس 201012345678`\nأو عدة أرقام مفصولة بمسافة.');
+      }
+
+      await react('📱');
+      const lines = [];
+      for (const n of nums) {
+        try {
+          const [res] = await sock.onWhatsApp(`${n}@s.whatsapp.net`);
+          lines.push(`│ 📱 *+${n}* — ${res?.exists ? 'مسجل على واتساب 🟢' : 'غير مسجل (فاضي) ⚪'}`);
+        } catch {
+          lines.push(`│ 📱 *+${n}* — تعذر الفحص ⚠️`);
+        }
+        if (nums.length > 1) await new Promise(r => setTimeout(r, 900));
+      }
+      return reply(`╭━━━〔 📱 *فحص أرقام واتساب الآمن* 〕━━━╮\n│\n${lines.join('\n')}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━╯`);
     }
   }
 ];
