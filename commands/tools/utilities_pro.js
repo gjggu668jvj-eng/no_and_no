@@ -141,17 +141,25 @@ export default [
       const a0 = (args[0] || '').trim().toLowerCase();
       const a1 = (args[1] || '').trim().replace(/^@/, '');
 
+      if (['ايقاف', 'وقف', 'stop'].includes(a0)) {
+        if (global.__activeUsernameHunt) {
+          global.__activeUsernameHunt.stopped = true;
+          return reply('🛑 *تم إيقاف فحص اليوزرات الجاري.*');
+        }
+        return reply('ℹ️ لا يوجد فحص يوزرات شغال حالياً.');
+      }
+
       const checkTelegramDetail = async (u) => {
         try {
-          const [tRes, fRes] = await Promise.all([
-            fetch(`https://t.me/${u}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6000) }),
-            fetch(`https://fragment.com/username/${u}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6000) }).catch(() => null)
-          ]);
+          const tRes = await fetch(`https://t.me/${u}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(7000) });
+          if (tRes.status === 429) return { free: false, rateLimited: true, reason: 'ضغط مؤقت' };
           if (!tRes.ok) return { free: false, reason: 'خطأ اتصال' };
           const html = await tRes.text();
           if (html.includes('tgme_page_title') || html.includes('tgme_page_extra')) {
             return { free: false, reason: 'مستخدم بالفعل ❌' };
           }
+          // نفحص Fragment فقط بعد التأكد أن t.me فاضي لتخفيف الضغط وتجنب الحظر
+          const fRes = await fetch(`https://fragment.com/username/${u}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(7000) }).catch(() => null);
           if (fRes && fRes.ok) {
             const fHtml = await fRes.text();
             const fStatus = (fHtml.match(/tm-status-[a-z-]+[^>]*>([^<]+)</i)?.[1] || '').trim();
@@ -173,37 +181,36 @@ export default [
 
       const checkOne = async (platform, u) => {
         try {
-          if (platform === 'telegram') {
-            const res = await checkTelegramDetail(u);
-            return res.free;
-          }
+          if (platform === 'telegram') return await checkTelegramDetail(u);
           if (platform === 'github') {
             const r = await fetch(`https://github.com/${u}`, { method: 'HEAD', signal: AbortSignal.timeout(5000) });
-            return r.status === 404;
+            return { free: r.status === 404, rateLimited: r.status === 429 };
           }
           if (platform === 'roblox') {
             const r = await fetch(`https://auth.roblox.com/v1/usernames/validate?username=${encodeURIComponent(u)}&birthday=2000-01-01`, { signal: AbortSignal.timeout(5000) });
-            if (!r.ok) return false;
+            if (!r.ok) return { free: false, rateLimited: r.status === 429 };
             const d = await r.json();
-            return d?.code === 0;
+            return { free: d?.code === 0 };
           }
           if (platform === 'tiktok') {
             const r = await fetch(`https://www.tiktok.com/@${u}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6000) });
-            if (r.status === 404) return true;
+            if (r.status === 404) return { free: true };
+            if (r.status === 429) return { free: false, rateLimited: true };
             const html = await r.text();
-            return html.includes('"statusCode":10221') || html.includes("Couldn't find this account");
+            return { free: html.includes('"statusCode":10221') || html.includes("Couldn't find this account") };
           }
         } catch {}
-        return false;
+        return { free: false };
       };
 
       if (['واتس', 'واتساب', 'wa', 'whatsapp'].includes(a0)) {
         return reply(
           `ℹ️ *تنبيه مهم بخصوص يوزرات الواتساب:*\n` +
           `واتساب لا يتيح حتى الآن أي واجهة عامة لفحص توفر اليوزرات (` + '`@username`' + `) من الخارج لأن الحسابات ما زالت مرتبطة بأرقام الهواتف وميزة اليوزرات قيد الإطلاق التدريجي داخل التطبيق فقط.\n\n` +
-          `💡 أما في **تيليجرام** فالأمر يفحص حياً الآن ويستبعد اليوزرات المرفوعة على Fragment:\n` +
-          `▫️ \`.يوزر_ثلاثي\` (يوزرات خماسية مجانية متاحة فوراً في تيليجرام)\n` +
-          `▫️ \`.يوزر_ثلاثي فحص abc\` (فحص أي يوزر ثلاثي أو خماسي بدقة)`
+          `💡 أما في **تيليجرام** فالأمر يفحص حياً بهدوء (+1000 يوزر) ويستبعد Fragment:\n` +
+          `▫️ \`.يوزر_ثلاثي\` (فحص هادئ حتى 1200 يوزر)\n` +
+          `▫️ \`.يوزر_ثلاثي ايقاف\` (لإيقاف الفحص)\n` +
+          `▫️ \`.يوزر_ثلاثي فحص abc\` (فحص أي يوزر بدقة)`
         );
       }
 
@@ -220,12 +227,16 @@ export default [
 `╭━━━〔 🔎 *فحص اليوزر: @${a1}* 〕━━━╮
 │
 │ ✈️ *Telegram:* ${tgInfo.reason}
-│ 🎵 *TikTok:* ${tt ? 'متاح وفاضي ✅' : 'محجوز ❌'}
-│ 🐙 *GitHub:* ${gh ? 'متاح وفاضي ✅' : 'محجوز ❌'}
-│ 🎮 *Roblox:* ${rb ? 'متاح وفاضي ✅' : 'محجوز ❌'}
+│ 🎵 *TikTok:* ${tt.free ? 'متاح وفاضي ✅' : 'محجوز ❌'}
+│ 🐙 *GitHub:* ${gh.free ? 'متاح وفاضي ✅' : 'محجوز ❌'}
+│ 🎮 *Roblox:* ${rb.free ? 'متاح وفاضي ✅' : 'محجوز ❌'}
 │
 ╰━━━━━━━━━━━━━━━━━━━━━━━━━╯`
         );
+      }
+
+      if (global.__activeUsernameHunt && !global.__activeUsernameHunt.stopped) {
+        return reply(`⏳ يوجد فحص شغال حالياً (تم فحص ${global.__activeUsernameHunt.checked} / ${global.__activeUsernameHunt.total}).\nلإيقافه اكتب: \`.يوزر_ثلاثي ايقاف\``);
       }
 
       let platform = 'telegram';
@@ -234,7 +245,8 @@ export default [
       else if (['روبلوكس', 'roblox', 'rb'].includes(a0)) { platform = 'roblox'; pLabel = 'Roblox 🎮'; }
       else if (['جيتهب', 'جيت', 'github', 'gh'].includes(a0)) { platform = 'github'; pLabel = 'GitHub 🐙'; }
 
-      // تيليجرام المجاني بدون Fragment يشترط 5 أحرف فأكثر
+      const customCount = args.map(x => parseInt(x, 10)).find(n => !isNaN(n) && n >= 50 && n <= 5000);
+      const totalToScan = customCount || 1200;
       const len = platform === 'telegram' ? (args.some(x => String(x).trim() === '3') ? 3 : 5) : 3;
       const lettersOnly = args.some(x => ['حروف', 'letters'].includes(String(x).toLowerCase()));
       const chars = lettersOnly ? 'abcdefghijklmnopqrstuvwxyz' : 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -245,42 +257,62 @@ export default [
         return out;
       };
 
+      const hunt = { stopped: false, checked: 0, total: totalToScan, found: [] };
+      global.__activeUsernameHunt = hunt;
+
       await react('🎯');
-      await reply(`🎯 *جاري البحث الحي عن يوزرات (${len === 5 ? 'خماسية مجانية غير مرفوعة على Fragment' : 'ثلاثية'}) على ${pLabel}...* ⏳`);
-
-      const tested = new Set();
-      const available = [];
-      for (let round = 0; round < 3 && available.length < 6; round++) {
-        const batch = [];
-        while (batch.length < 15) {
-          const u = genUser();
-          if (!tested.has(u)) { tested.add(u); batch.push(u); }
-        }
-        const results = await Promise.all(batch.map(async u => ({ u, ok: await checkOne(platform, u) })));
-        for (const r of results) {
-          if (r.ok && !available.includes(r.u)) available.push(r.u);
-        }
-      }
-
-      if (!available.length) {
-        return reply(
-          `😕 لم أجد يوزرات (${len} أحرف) فاضية في هذه المحاولة على *${pLabel}* (تم فحص ${tested.size} يوزر).\n` +
-          `💡 جرب مرة أخرى أو جرب:\n` +
-          `▫️ \`.يوزر_ثلاثي تيلي 5\` (لليوزرات المجانية على تيليجرام)\n` +
-          `▫️ \`.يوزر_ثلاثي جيتهب\` | \`.يوزر_ثلاثي تيك\``
-        );
-      }
-
-      const list = available.slice(0, 10).map((u, i) => `│ ${i + 1}. \`@${u}\` ✅`).join('\n');
-      return reply(
-`╭━━━〔 🎯 *يوزرات متاحة (${pLabel})* 〕━━━╮
-│
-${list}
-│
-│ 🔎 تم فحص *${tested.size}* يوزر عشوائي.
-│ 💡 للفحص الدقيق: \`.يوزر_ثلاثي فحص ${available[0]}\`
-╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`
+      await reply(
+        `🎯 *بدأ الفحص الهادئ والمستقر على ${pLabel}!*\n` +
+        `🔎 المستهدف: *${totalToScan}* يوزر (${len === 5 ? 'خماسي مجاني غير مرفوع على Fragment' : 'ثلاثي'})\n` +
+        `🐢 السرعة: *هادئة* (دفعات صغيرة لتجنب الحظر)\n` +
+        `📩 هيبعتلك أي يوزرات يلاقيها أول بأول، وللإيقاف اكتب: \`.يوزر_ثلاثي ايقاف\``
       );
+
+      (async () => {
+        const tested = new Set();
+        let unsentBatch = [];
+        try {
+          while (!hunt.stopped && hunt.checked < totalToScan && hunt.found.length < 25) {
+            const batch = [];
+            let guard = 0;
+            while (batch.length < 4 && hunt.checked + batch.length < totalToScan && guard < 100) {
+              guard++;
+              const u = genUser();
+              if (!tested.has(u)) { tested.add(u); batch.push(u); }
+            }
+            if (!batch.length) break;
+            const results = await Promise.all(batch.map(async u => ({ u, ...(await checkOne(platform, u)) })));
+            hunt.checked += batch.length;
+            let hitRateLimit = false;
+            for (const r of results) {
+              if (r.rateLimited) hitRateLimit = true;
+              if (r.free && !hunt.found.includes(r.u)) {
+                hunt.found.push(r.u);
+                unsentBatch.push(r.u);
+              }
+            }
+            if (unsentBatch.length >= 5) {
+              const list = unsentBatch.map((u, i) => `│ ${i + 1}. \`@${u}\` ✅`).join('\n');
+              unsentBatch = [];
+              await reply(`🎯 *دفعة يوزرات متاحة الآن (${pLabel}) [${hunt.checked}/${totalToScan}]:*\n\n${list}`);
+            }
+            await new Promise(r => setTimeout(r, hitRateLimit ? 3500 : 850));
+          }
+          if (unsentBatch.length) {
+            const list = unsentBatch.map((u, i) => `│ ${i + 1}. \`@${u}\` ✅`).join('\n');
+            await reply(`🎯 *يوزرات متاحة (${pLabel}):*\n\n${list}`);
+          }
+          await reply(
+            `✅ *انتهى الفحص الهادئ على ${pLabel}!*\n` +
+            `🔎 تم فحص: *${hunt.checked}* يوزر\n` +
+            `💎 إجمالي المتاح الذي تم صيده: *${hunt.found.length}*`
+          );
+        } finally {
+          hunt.stopped = true;
+          if (global.__activeUsernameHunt === hunt) global.__activeUsernameHunt = null;
+        }
+      })();
+      return;
     }
   }
 ];
