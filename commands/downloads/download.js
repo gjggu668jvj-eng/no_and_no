@@ -729,4 +729,250 @@ export default [
       }
     },
   },
+
+  {
+    name: 'تحميل_قران',
+    aliases: ['قران_صوت', 'مصحف', 'مجود', 'مرتل', 'تلاوة_شيخ'],
+    desc: 'تحميل القرآن الكريم كاملاً (المجود والمرتل) بصوت أي شيخ من أكثر من 240 قارئاً بصيغة MP3',
+    usage: [
+      '.تحميل_قران الكهف المنشاوي مجود',
+      '.تحميل_قران البقرة عبدالباسط مجود',
+      '.تحميل_قران الملك العفاسي مرتل',
+      '.تحميل_قران الشيوخ'
+    ],
+    async run({ text, send, reply, react }) {
+      const QURAN_SURAHS = [
+        'الفاتحة','البقرة','آل عمران','النساء','المائدة','الأنعام','الأعراف','الأنفال','التوبة','يونس',
+        'هود','يوسف','الرعد','إبراهيم','الحجر','النحل','الإسراء','الكهف','مريم','طه',
+        'الأنبياء','الحج','المؤمنون','النور','الفرقان','الشعراء','النمل','القصص','العنكبوت','الروم',
+        'لقمان','السجدة','الأحزاب','سبأ','فاطر','يس','الصافات','ص','الزمر','غافر',
+        'فصلت','الشورى','الزخرف','الدخان','الجاثية','الأحقاف','محمد','الفتح','الحجرات','ق',
+        'الذاريات','الطور','النجم','القمر','الرحمن','الواقعة','الحديد','المجادلة','الحشر','الممتحنة',
+        'الصف','الجمعة','المنافقون','التغابن','الطلاق','التحريم','الملك','القلم','الحاقة','المعارج',
+        'نوح','الجن','المزمل','المدثر','القيامة','الإنسان','المرسلات','النبأ','النازعات','عبس',
+        'التكوير','الإنفطار','المطففين','الإنشقاق','البروج','الطارق','الأعلى','الغاشية','الفجر','البلد',
+        'الشمس','الليل','الضحى','الشرح','التين','العلق','القدر','البينة','الزلزلة','العاديات',
+        'القارعة','التكاثر','العصر','الهمزة','الفيل','قريش','الماعون','الكوثر','الكافرون','النصر',
+        'المسد','الإخلاص','الفلق','الناس'
+      ];
+      const normAr = (s = '') => String(s)
+        .replace(/[\u064B-\u065F\u0670]/g, '')
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+      const compactAr = (s = '') => normAr(s).replace(/\s+/g, '');
+
+      const getReciters = async () => {
+        if (global.__quranRecitersCache && Date.now() - (global.__quranRecitersCacheAt || 0) < 6 * 3600 * 1000) {
+          return global.__quranRecitersCache;
+        }
+        const res = await fetch('https://www.mp3quran.net/api/v3/reciters?language=ar', { signal: AbortSignal.timeout(12000) });
+        if (!res.ok) throw new Error('تعذر الاتصال بمكتبة القراء');
+        const data = await res.json();
+        const list = Array.isArray(data?.reciters) ? data.reciters : [];
+        global.__quranRecitersCache = list;
+        global.__quranRecitersCacheAt = Date.now();
+        return list;
+      };
+
+      const raw = (text || '').trim();
+      if (!raw) {
+        return reply(
+          `╭━━━〔 📖 *تحميل القرآن الكريم (المجود والمرتل)* 〕━━━╮\n` +
+          `│\n` +
+          `│ 🎙️ *أمثلة الاستخدام:*\n` +
+          `│ ▫️ \`.تحميل_قران الكهف المنشاوي مجود\`\n` +
+          `│ ▫️ \`.تحميل_قران يوسف عبدالباسط مجود\`\n` +
+          `│ ▫️ \`.تحميل_قران الملك العفاسي مرتل\`\n` +
+          `│ ▫️ \`.تحميل_قران الرحمن الحصري مجود\`\n` +
+          `│ ▫️ \`.تحميل_قران الشيوخ\` (لعرض قائمة القراء)\n` +
+          `│\n` +
+          `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`
+        );
+      }
+
+      await react('📖');
+      let reciters;
+      try {
+        reciters = await getReciters();
+      } catch (e) {
+        return reply(`❌ ${e.message}`);
+      }
+
+      const normInput = normAr(raw);
+      if (/^(الشيوخ|القراء|قائمه|شيوخ|قراء)/.test(normInput)) {
+        const searchQ = normInput.replace(/^(الشيوخ|القراء|قائمه|شيوخ|قراء)\s*/, '').trim();
+        if (searchQ) {
+          const matches = reciters.filter(r => compactAr(r.name).includes(compactAr(searchQ))).slice(0, 20);
+          if (!matches.length) return reply(`❌ لم يتم العثور على قارئ باسم: *${searchQ}*`);
+          const lines = matches.map((r, i) => {
+            const types = (r.moshaf || []).map(m => m.name.includes('المجود') ? 'مجود' : (m.name.includes('المعلم') ? 'معلم' : 'مرتل'));
+            return `│ ${i + 1}. *${r.name}* (${[...new Set(types)].join(' / ')})`;
+          }).join('\n');
+          return reply(`╭━━━〔 🔎 *نتائج البحث في القراء* 〕━━━╮\n│\n${lines}\n│\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯`);
+        }
+        const mojawwadList = reciters.filter(r => r.moshaf?.some(m => m.name.includes('المجود'))).map(r => r.name);
+        const popularMurattal = [
+          'مشاري العفاسي', 'محمد صديق المنشاوي', 'محمود خليل الحصري', 'عبدالباسط عبدالصمد',
+          'ماهر المعيقلي', 'عبدالرحمن السديس', 'سعود الشريم', 'ياسر الدوسري',
+          'ناصر القطامي', 'أحمد العجمي', 'فارس عباد', 'إسلام صبحي', 'مصطفى إسماعيل'
+        ];
+        return reply(
+          `╭━━━〔 🕌 *دليل القراء (${reciters.length} قارئ متاح)* 〕━━━╮\n│\n` +
+          `│ 🎙️ *قراء المصحف المجود:*\n` +
+          `│ ${mojawwadList.join(' • ')}\n│\n` +
+          `│ 📻 *أشهر قراء المرتل (وغيرهم ${reciters.length} قارئ):*\n` +
+          `│ ${popularMurattal.join(' • ')}\n│\n` +
+          `│ 🔎 للبحث عن أي شيخ: \`.تحميل_قران الشيوخ <الاسم>\`\n` +
+          `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`
+        );
+      }
+
+      // تحديد النوع (مجود / مرتل / معلم)
+      const isMojawwad = /\b(مجود|المجود|تجويد)\b/.test(normInput);
+      const isMuallim = /\b(معلم|المعلم)\b/.test(normInput);
+      const modeLabel = isMojawwad ? 'المجود' : (isMuallim ? 'المعلم' : 'المرتل');
+
+      // تنظيف النص من كلمات الوضع وكلمة سورة
+      let cleaned = normInput
+        .replace(/\b(مجود|المجود|تجويد|مرتل|المرتل|معلم|المعلم|سوره|الشيخ|القارئ)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      // استخراج السورة (بالرقم أو بالاسم)
+      let surahNum = null;
+      const numMatch = cleaned.match(/\b(\d{1,3})\b/);
+      if (numMatch) {
+        const n = parseInt(numMatch[1], 10);
+        if (n >= 1 && n <= 114) {
+          surahNum = n;
+          cleaned = cleaned.replace(numMatch[0], ' ').replace(/\s+/g, ' ').trim();
+        }
+      }
+
+      if (!surahNum) {
+        const tokens = cleaned.split(' ').filter(Boolean);
+        // تجربة مطابقة كلمتين ثم كلمة واحدة مع أسماء السور
+        const tryMatchSurah = (phrase) => {
+          const pNorm = normAr(phrase);
+          const pNoAl = pNorm.replace(/^ال/, '');
+          if (!pNoAl) return -1;
+          let idx = QURAN_SURAHS.findIndex(s => normAr(s) === pNorm || normAr(s).replace(/^ال/, '') === pNoAl);
+          if (idx === -1 && pNoAl === 'ياسين') idx = 35;
+          if (idx === -1 && pNoAl === 'تبارك') idx = 66;
+          if (idx === -1 && pNoAl === 'عم') idx = 77;
+          if (idx === -1 && pNoAl === 'قاف') idx = 49;
+          return idx;
+        };
+
+        for (let i = 0; i < tokens.length && !surahNum; i++) {
+          if (i + 1 < tokens.length) {
+            const idx2 = tryMatchSurah(`${tokens[i]} ${tokens[i + 1]}`);
+            if (idx2 !== -1) {
+              surahNum = idx2 + 1;
+              tokens.splice(i, 2);
+              cleaned = tokens.join(' ').trim();
+              break;
+            }
+          }
+          const idx1 = tryMatchSurah(tokens[i]);
+          if (idx1 !== -1) {
+            surahNum = idx1 + 1;
+            tokens.splice(i, 1);
+            cleaned = tokens.join(' ').trim();
+            break;
+          }
+        }
+      }
+
+      if (!surahNum) {
+        return reply('❌ لم أتعرف على اسم السورة أو رقمها.\nمثال: `.تحميل_قران الكهف المنشاوي مجود` أو `.تحميل_قران 18 العفاسي`');
+      }
+
+      const surahName = QURAN_SURAHS[surahNum - 1];
+      let reciterQuery = cleaned.trim();
+      if (!reciterQuery) {
+        reciterQuery = isMojawwad ? 'عبدالباسط عبدالصمد' : 'مشاري العفاسي';
+      }
+
+      // خريطة اختصارات أشهر القراء
+      const SHEIKH_ALIASES = {
+        'عبدالباسط': 'عبدالباسط عبدالصمد',
+        'عبد الباسط': 'عبدالباسط عبدالصمد',
+        'المنشاوي': 'محمد صديق المنشاوي',
+        'الحصري': 'محمود خليل الحصري',
+        'العفاسي': 'مشاري العفاسي',
+        'مشاري': 'مشاري العفاسي',
+        'السديس': 'عبدالرحمن السديس',
+        'الشريم': 'سعود الشريم',
+        'المعيقلي': 'ماهر المعيقلي',
+        'الطبلاوي': 'محمد محمود الطبلاوي',
+        'البنا': 'محمود علي البنا',
+        'الدوسري': 'ياسر الدوسري',
+        'القطامي': 'ناصر القطامي',
+        'العجمي': 'أحمد بن علي العجمي'
+      };
+      for (const [k, v] of Object.entries(SHEIKH_ALIASES)) {
+        if (compactAr(reciterQuery) === compactAr(k)) {
+          reciterQuery = v;
+          break;
+        }
+      }
+
+      const qCompact = compactAr(reciterQuery);
+      const qWords = normAr(reciterQuery).split(' ').filter(w => w.length >= 2);
+      const candidates = reciters.filter(r => {
+        const rComp = compactAr(r.name);
+        if (rComp.includes(qCompact)) return true;
+        return qWords.length > 0 && qWords.every(w => normAr(r.name).includes(w));
+      });
+
+      if (!candidates.length) {
+        return reply(`❌ لم أجد قارئاً باسم *${reciterQuery}*.\nابحث بالاسم: \`.تحميل_قران الشيوخ ${reciterQuery}\``);
+      }
+
+      const pickMoshaf = (r) => {
+        const list = (r.moshaf || []).filter(m => String(m.surah_list || '').split(',').includes(String(surahNum)));
+        if (!list.length) return null;
+        if (isMojawwad) return list.find(m => m.name.includes('المجود')) || null;
+        if (isMuallim) return list.find(m => m.name.includes('المعلم')) || null;
+        return list.find(m => m.name.includes('مرتل')) || list.find(m => !m.name.includes('المجود') && !m.name.includes('المعلم')) || list[0];
+      };
+
+      let chosenReciter = null;
+      let chosenMoshaf = null;
+      for (const cand of candidates) {
+        const m = pickMoshaf(cand);
+        if (m) { chosenReciter = cand; chosenMoshaf = m; break; }
+      }
+
+      if (!chosenReciter || !chosenMoshaf) {
+        const availableTypes = [...new Set(candidates.flatMap(c => (c.moshaf || []).map(m => m.name)))].slice(0, 4).join(' ، ');
+        return reply(`⚠️ القارئ *${candidates[0].name}* لا يتوفر له تسجيل *${modeLabel}* لسورة *${surahName}*.\n📌 المتاح له: ${availableTypes || 'غير متوفر'}`);
+      }
+
+      const fileNum = String(surahNum).padStart(3, '0');
+      const serverBase = chosenMoshaf.server.endsWith('/') ? chosenMoshaf.server : `${chosenMoshaf.server}/`;
+      const audioUrl = `${serverBase}${fileNum}.mp3`;
+
+      await reply(`📖 *جاري تحميل سورة ${surahName} (${modeLabel})*\n🎙️ القارئ: *${chosenReciter.name}*\n📚 الرواية: ${chosenMoshaf.name} ⏳`);
+
+      try {
+        const { buffer } = await getBuffer(audioUrl, MAX);
+        if (!buffer || buffer.length < 1024) throw new Error('الملف الصوتي فارغ');
+        await send({
+          audio: buffer,
+          mimetype: 'audio/mpeg',
+          fileName: `${surahName}_${chosenReciter.name}_${modeLabel}.mp3`,
+          ptt: false
+        });
+        await react('✅');
+      } catch (e) {
+        await reply(`⚠️ تعذر إرسال الملف الصوتي مباشرة (${e.message}).\n🔗 رابط التحميل المباشر MP3:\n${audioUrl}`);
+      }
+    },
+  },
 ];
