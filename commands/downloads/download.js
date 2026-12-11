@@ -831,16 +831,15 @@ export default [
         );
       }
 
-      // تحديد النوع (مجود / مرتل / معلم)
-      const isMojawwad = /\b(مجود|المجود|تجويد)\b/.test(normInput);
-      const isMuallim = /\b(معلم|المعلم)\b/.test(normInput);
+      // تحديد النوع (مجود / مرتل / معلم) — بدون \b لأنها لا تدعم الحروف العربية في JS
+      const inputWords = normInput.split(/\s+/).filter(Boolean);
+      const isMojawwad = inputWords.some(w => ['مجود', 'المجود', 'تجويد'].includes(w));
+      const isMuallim = inputWords.some(w => ['معلم', 'المعلم'].includes(w));
       const modeLabel = isMojawwad ? 'المجود' : (isMuallim ? 'المعلم' : 'المرتل');
 
       // تنظيف النص من كلمات الوضع وكلمة سورة
-      let cleaned = normInput
-        .replace(/\b(مجود|المجود|تجويد|مرتل|المرتل|معلم|المعلم|سوره|الشيخ|القارئ)\b/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+      const STOP_WORDS = new Set(['مجود', 'المجود', 'تجويد', 'مرتل', 'المرتل', 'معلم', 'المعلم', 'سوره', 'الشيخ', 'القارئ', 'شيخ']);
+      let cleaned = inputWords.filter(w => !STOP_WORDS.has(w)).join(' ').trim();
 
       // استخراج السورة (بالرقم أو بالاسم)
       let surahNum = null;
